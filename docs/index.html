@@ -801,9 +801,9 @@ function renderUnlock() {
     ${headerTopline({ right: `<span class="p-tag p-tag-line">${ic('wifi-off', 11)} OFFLINE</span>` })}
     <div class="p-unlock-hero">
       <div class="p-lock-tile">${ic('lock', 23)}</div>
-      <div class="p-micro">LOCAL VAULT / NO CLOUD</div>
+      <div class="p-micro">YOUR PRIVATE VAULT</div>
       <div class="p-display p-display-xl">UNLOCK<br>VAULT</div>
-      <p class="p-unlock-copy">ENTER PIN OR USE BIOMETRICS.<br>NOTHING LEAVES THIS DEVICE.</p>
+      <p class="p-unlock-copy">ENTER YOUR 6-DIGIT PIN OR USE BIOMETRICS.<br>NOTHING LEAVES THIS DEVICE.</p>
     </div>
     <div class="p-pin-zone">
       <div class="p-pinrow">${cells}</div>
@@ -816,7 +816,7 @@ function renderUnlock() {
       <button type="button" class="p-key p-key-del" data-action="pin-back" aria-label="Delete digit">${ic('backspace', 18)}</button>
     </div>
     <button type="button" class="p-btn p-btn-primary p-unlock-btn" data-action="unlock" ${state.pin.length < 4 ? 'disabled' : ''}>UNLOCK VAULT ${ic('arrow-right', 14)}</button>
-    <div class="p-secure-note">${ic('shield', 11)} <span>NO INTERNET PERMISSION · SCREEN CAPTURE BLOCKED</span></div>
+    <div class="p-secure-note">${ic('shield', 11)} <span>YOUR DATA STAYS ON THIS DEVICE</span></div>
   </div>`;
 }
 
@@ -830,7 +830,6 @@ function vaultRow(item) {
     else if (item.dueDay) tags.push(`<span class="p-tag p-tag-sand">DUE ${F.esc(item.dueDay)}</span>`);
   } else {
     tags.push(`<span class="p-tag p-tag-line">${F.esc(item.category)}</span>`);
-    tags.push(`<span class="p-tag">ENCRYPTED</span>`);
   }
   const thumb = isCard
     ? `<span class="p-thumb theme-${item.theme}"><span>${F.esc(item.network)}</span></span>`
@@ -893,23 +892,23 @@ function renderVault() {
     })}
     <div class="p-hero-row">
       <div>
-        <div class="p-micro">SECURE LOCAL VAULT / ANDROID</div>
+        <div class="p-micro">YOUR PRIVATE VAULT</div>
         <div class="p-display">VAULT <span class="p-display-count">/ ${F.pad(state.items.length)}</span></div>
       </div>
       <div class="p-seal">
         ${ic('shield', 17)}
-        <div><b>AES-256</b><span>SQLCIPHER</span></div>
+        <div><b>ONLY YOU</b><span>ON DEVICE</span></div>
       </div>
     </div>
     <div class="p-integrity">
-      <div class="p-integrity-top"><span>SECURITY INTEGRITY</span><span>12/12 · LOCK ${F.esc(state.autoLock)}</span></div>
+      <div class="p-integrity-top"><span>PROTECTION</span><span>AUTO-LOCK · ${F.esc(state.autoLock)}</span></div>
       <div class="p-blocks">${Array.from({ length: 12 }, () => '<i class="on"></i>').join('')}</div>
     </div>
     <div class="p-stats">
       <div class="p-stat"><span>CARDS</span><b>${F.pad(cards.length)}</b></div>
       <div class="p-stat"><span>RECORDS</span><b>${F.pad(records.length)}</b></div>
       <div class="p-stat"><span>DUE</span><b class="${dues.length ? 'is-sand' : ''}">${F.pad(dues.length)}</b></div>
-      <div class="p-stat"><span>SHIELD</span><b>ON</b></div>
+      <div class="p-stat"><span>STATUS</span><b>PRIVATE</b></div>
     </div>
     <div class="p-section-head">
       <span class="p-section-label">UPCOMING DUES</span>
@@ -1013,7 +1012,7 @@ function renderDetail() {
           ${infoRow('lock', 'CVV', cvvValue, `<button type="button" class="p-mini-icon" data-action="toggle-cvv" aria-label="Reveal CVV" title="Reveal / hide">${ic(state.detailRevealCvv ? 'eye-off' : 'eye', 13)}</button>`)}
           ${infoRow('key', 'ATM PIN', pinValue, `<button type="button" class="p-mini-icon" data-action="toggle-pin" aria-label="Reveal ATM PIN" title="Reveal / hide">${ic(state.detailRevealPin ? 'eye-off' : 'eye', 13)}</button>`)}
         </div>
-        <div class="p-section-label" style="margin-bottom:7px">SECURE NOTES</div>
+        <div class="p-section-label" style="margin-bottom:7px">NOTES</div>
         <div class="p-notes">
           <div class="p-micro">BILLING ADDRESS</div>
           <p>${F.esc(it.address).replace(/\n/g, '<br>')}</p>
@@ -1044,11 +1043,11 @@ function renderDetail() {
       <div class="p-record-hero">
         <div class="p-micro">${ic(it.category === 'ID' ? 'id' : 'note', 11)} SECURE RECORD / ${F.esc(it.category)}</div>
         <div class="p-display p-display-md">${F.esc(it.title)}</div>
-        <div class="p-tags"><span class="p-tag p-tag-line">${ic('lock', 10)} ENCRYPTED AT REST</span><span class="p-tag p-tag-line">${F.esc(it.updated || 'JUST NOW')}</span></div>
+        <div class="p-tags"><span class="p-tag p-tag-line">${F.esc(it.category)}</span><span class="p-tag p-tag-line">${F.esc((it.fields || []).length)} FIELDS</span></div>
       </div>
       <div class="p-section-label" style="margin-bottom:7px">FIELDS</div>
       <div class="p-info-box">${fieldRows}</div>
-      <div class="p-section-label" style="margin-bottom:7px">SECURE NOTES</div>
+      <div class="p-section-label" style="margin-bottom:7px">NOTES</div>
       <div class="p-notes"><div class="p-micro">ADDITIONAL INFO</div><p>${F.esc(it.notes)}</p></div>
       <div class="p-actioncol">
         <button type="button" class="p-btn p-btn-line" data-action="go-vault">${ic('chevron-left', 13)} BACK TO VAULT</button>
@@ -1062,7 +1061,7 @@ function renderAdd() {
   const d = state.draft;
   const fieldCards = d.fields.map((f, i) => {
     const chipLabel = f.type === 'MULTILINE' ? 'NOTE' : f.type;
-    const lab = f.type === 'MULTILINE' ? 'VALUE' : 'VALUE · ENCRYPTED AT REST';
+    const lab = 'VALUE';
     return `<div class="p-fieldcard">
       <div class="p-fieldcard-top">
         <span class="p-tag p-tag-sand">${chipLabel}</span>
@@ -1079,7 +1078,7 @@ function renderAdd() {
     </div>`;
   }).join('');
   return `<div class="p-screen p-add">
-    ${headerTopline({ back: true, title: 'NEW VAULT ITEM', tag: 'UNSAVED' })}
+    ${headerTopline({ back: true, title: 'NEW ITEM', tag: 'UNSAVED' })}
     <div class="p-section-label" style="margin-bottom:7px">IDENTITY</div>
     <label class="p-field">
       <span class="p-field-lab">ITEM TITLE</span>
@@ -1110,7 +1109,7 @@ function renderAdd() {
       <button type="button" class="p-btn p-btn-line p-btn-sm" data-action="add-field" data-type="MULTILINE">+ NOTE</button>
     </div>
     <div class="p-stickyfoot">
-      <button type="button" class="p-btn p-btn-primary" data-action="save-item">${ic('lock', 13)} ENCRYPT &amp; SAVE TO VAULT</button>
+      <button type="button" class="p-btn p-btn-primary" data-action="save-item">${ic('lock', 13)} SAVE TO VAULT</button>
     </div>
   </div>`;
 }
@@ -1120,7 +1119,7 @@ function strengthUI(pass) {
   return `<div class="p-strength">
     <div class="p-strength-top"><span>STRENGTH: <b id="strengthLabel">${info.label}</b></span><span id="strengthPct">${info.score}%</span></div>
     <div class="p-strength-bar"><i id="strengthFill" class="${info.score >= 80 ? 'is-strong' : info.score >= 40 ? 'is-good' : ''}" style="width:${info.score}%"></i></div>
-    <div class="p-strength-hint">Use 12+ chars with numbers and symbols. The password cannot be recovered.</div>
+    <div class="p-strength-hint">Use a long passphrase with numbers and symbols. You can’t recover this password.</div>
   </div>`;
 }
 
@@ -1128,27 +1127,27 @@ function renderBackup() {
   const last = state.lastExport;
   const receipt = last
     ? `<div class="p-export-receipt">
-        <div class="p-micro">LAST EXPORT / ${F.esc(last)}</div>
+        <div class="p-micro">LAST BACKUP / ${F.esc(last)}</div>
         <div class="p-receipt-file">cipherwallet-${today()}.cwv</div>
-        <div class="p-tags"><span class="p-tag p-tag-sand">AES-256-GCM</span><span class="p-tag p-tag-line">PBKDF2</span><span class="p-tag p-tag-line">2.4 KB</span><span class="p-tag p-tag-ok">VERIFIED</span></div>
+        <div class="p-tags"><span class="p-tag p-tag-sand">Password protected</span><span class="p-tag p-tag-line">Saved by you</span></div>
       </div>`
     : '';
   return `<div class="p-screen p-backup">
-    ${headerTopline({ back: true, title: 'SECURITY CENTER', backAction: 'go-back', tag: 'LOCAL' })}
+    ${headerTopline({ back: true, title: 'BACKUP & RECOVERY', backAction: 'go-back' })}
     <div class="p-backup-hero">
       <div class="p-lock-tile">${ic('download', 21)}</div>
       <div class="p-display p-display-md">BACKUP<br>&amp; RECOVERY</div>
-      <p class="p-muted p-small">User-initiated, password-encrypted export written through Android’s file picker. No server, no cloud copy, no account.</p>
+      <p class="p-muted p-small">Create a password-protected copy of your vault. Keep it somewhere only you can reach — only you can open it.</p>
     </div>
     <div class="p-actioncol-tight">
       <button type="button" class="p-actioncard" data-action="export-backup">
         <span class="p-ac-ic">${ic('download', 15)}</span>
-        <span class="p-ac-main"><b>ENCRYPTED LOCAL EXPORT</b><small>Save a .cwv file to this device</small></span>
+        <span class="p-ac-main"><b>SAVE A BACKUP</b><small>Create a password-protected copy</small></span>
         ${ic('arrow-right', 13)}
       </button>
       <button type="button" class="p-actioncard" data-action="import-backup">
         <span class="p-ac-ic">${ic('upload', 15)}</span>
-        <span class="p-ac-main"><b>RESTORE FROM BACKUP</b><small>Verify password &amp; import a .cwv file</small></span>
+        <span class="p-ac-main"><b>RESTORE FROM BACKUP</b><small>Open a backup file from this device</small></span>
         ${ic('arrow-right', 13)}
       </button>
     </div>
@@ -1159,8 +1158,8 @@ function renderBackup() {
       <button type="button" class="p-pass-eye" data-action="toggle-backup-eye" aria-label="Toggle password visibility">${ic(state.backupShow ? 'eye-off' : 'eye', 15)}</button>
     </div>
     ${strengthUI(state.backupPassword)}
-    <button type="button" class="p-btn p-btn-primary" data-action="export-backup" style="margin-top:14px">${ic('lock', 13)} GENERATE ENCRYPTED BACKUP</button>
-    <div class="p-secure-note" style="margin-top:12px">${ic('shield', 11)} <span>VERSIONED JSON · PBKDF2 + AES-GCM · PORTABLE TO IOS</span></div>
+    <button type="button" class="p-btn p-btn-primary" data-action="export-backup" style="margin-top:14px">${ic('lock', 13)} CREATE BACKUP</button>
+    <div class="p-secure-note" style="margin-top:12px">${ic('shield', 11)} <span>KEEP YOUR BACKUP SOMEWHERE SAFE</span></div>
   </div>`;
 }
 
@@ -1192,20 +1191,19 @@ function renderEmergency() {
     : `<div class="p-empty-state"><b>No cards on file</b><p>Add a card to your vault and it will appear here with its emergency support line.</p><button type="button" class="p-btn p-btn-line" data-action="open-add">ADD A CARD</button></div>`;
   return `<div class="p-screen p-emergency">
     <div class="p-topline">
-      <div><div class="p-micro">SECURITY PROTOCOL ACTIVE</div><div class="p-display p-display-sm">CRISIS<br>MODE</div></div>
+      <div><div class="p-micro">IF A CARD GOES MISSING</div><div class="p-display p-display-sm">CRISIS<br>MODE</div></div>
       <div class="p-alert-tile">${ic('alert', 17)}</div>
     </div>
     <div class="p-banner">
       <div class="p-banner-ic">${ic('alert', 15)}</div>
       <div>
         <div class="p-banner-title">LOST A CARD?</div>
-        <p>Flag it locally as compromised, then call your bank’s emergency line. Freezing the card itself is done with the bank — we never pretend to do it for you.</p>
+        <p>Mark it as lost here, then call your bank’s emergency line. Freezing the card itself happens with the bank.</p>
       </div>
     </div>
     <div class="p-section-head"><span class="p-section-label">ACTIVE CARDS</span><span class="p-micro">${F.pad(cards.length)} ON FILE</span></div>
     ${list}
-    <button type="button" class="p-fraud-link" data-action="fraud-call">${ic('phone', 11)} CONTACT FRAUD DEPARTMENT ${ic('arrow-right', 12)}</button>
-    <div class="p-em-note">${ic('shield', 10)} <span>NUMBERS STORED LOCALLY · DIALER ONLY · NO NETWORK CALLS FROM THE APP</span></div>
+    <div class="p-em-note">${ic('shield', 10)} <span>EMERGENCY NUMBERS STAY ON THIS DEVICE</span></div>
   </div>`;
 }
 
@@ -1225,16 +1223,16 @@ function renderSettings() {
         <span class="p-statusdot">${ic('check', 11)}</span>
       </div>
       <div class="p-vc-grid">
-        <div><span>ENCRYPTION</span><b>AES-256-GCM</b></div>
-        <div><span>DATABASE</span><b>SQLCIPHER</b></div>
-        <div><span>NETWORK</span><b>NONE</b></div>
+        <div><span>UNLOCK</span><b>${state.biometricEnabled ? 'PIN + BIOMETRICS' : 'PIN ONLY'}</b></div>
         <div><span>AUTO-LOCK</span><b>${F.esc(state.autoLock)}</b></div>
+        <div><span>STORAGE</span><b>THIS DEVICE</b></div>
+        <div><span>CLOUD</span><b>OFF</b></div>
       </div>
     </div>
     <div class="p-set-row">
       <div class="p-set-info">
         <div class="p-set-title">BIOMETRIC UNLOCK</div>
-        <div class="p-set-sub">Keystore-bound key · strong biometrics</div>
+        <div class="p-set-sub">Use fingerprint or face to unlock</div>
       </div>
       <button type="button" class="p-switch ${state.biometricEnabled ? 'on' : ''}" data-action="toggle-biometric" role="switch" aria-checked="${state.biometricEnabled ? 'true' : 'false'}" aria-label="Toggle biometric unlock"><i></i></button>
     </div>
@@ -1248,22 +1246,22 @@ function renderSettings() {
       </div>
     </div>
     <button type="button" class="p-set-row p-set-btn" data-action="change-pin">
-      <span class="p-set-info"><span class="p-set-title">CHANGE PIN</span><span class="p-set-sub">Re-wraps the DB key · current PIN required</span></span>
+      <span class="p-set-info"><span class="p-set-title">CHANGE PIN</span><span class="p-set-sub">Choose a new 6-digit PIN</span></span>
       <span class="p-row-arrow">${ic('chevron-right', 14)}</span>
     </button>
     <button type="button" class="p-set-row p-set-btn" data-action="open-backup">
-      <span class="p-set-info"><span class="p-set-title">ENCRYPTED BACKUP</span><span class="p-set-sub">${state.lastExport ? `Last export ${F.esc(state.lastExport)}` : 'Export / restore via .cwv file'}</span></span>
+      <span class="p-set-info"><span class="p-set-title">BACKUP &amp; RECOVERY</span><span class="p-set-sub">${state.lastExport ? `Last backup: ${F.esc(state.lastExport)}` : 'Save or restore a copy of your vault'}</span></span>
       <span class="p-row-arrow">${ic('chevron-right', 14)}</span>
     </button>
     <div class="p-set-row p-wipe-block">
       <div class="p-set-info">
         <div class="p-set-title p-danger-text">WIPE VAULT</div>
-        <div class="p-set-sub">Delete local DB + wrapped keys · cannot be undone</div>
+        <div class="p-set-sub">Delete all vault data from this device. This can't be undone.</div>
       </div>
       <button type="button" class="p-btn p-btn-sm p-btn-danger" data-action="wipe-vault">${ic('trash', 11)} WIPE</button>
     </div>
     <button type="button" class="p-btn p-btn-line" data-action="lock-now">${ic('lock', 13)} LOCK VAULT NOW</button>
-    <div class="p-about">CIPHERWALLET · KOTLIN + JETPACK COMPOSE TARGET<br>OFFLINE BY DESIGN · NO NETWORK PERMISSION</div>
+    <div class="p-about">CIPHERWALLET · OFFLINE BY DESIGN</div>
   </div>`;
 }
 
@@ -1297,7 +1295,7 @@ const META = {
     desc: 'A local gate before any vault data is decrypted. PIN and biometric each unwrap a copy of the 32-byte DB key — never the data itself. First run uses the same layout as a Set PIN → Confirm → Enable biometrics sequence.',
     hints: [
       ['TAP', 'Keypad digits fill the 6-square PIN strip. Physical keyboard works too.'],
-      ['STATE', 'UNLOCK VAULT activates at 4+ digits (demo accepts any 4–6 digit PIN).'],
+      ['STATE', 'UNLOCK VAULT activates at 6 digits (demo accepts any 6-digit PIN).'],
       ['TAP', 'BIO tile triggers simulated biometric unlock. Turn it off in Settings to see the disabled state.'],
       ['READ', 'Footer states the offline contract: no INTERNET permission, FLAG_SECURE on.']
     ],
@@ -1424,7 +1422,7 @@ function renderSheet() {
   if (m.type === 'changePin') {
     inner = `<div class="p-sheet-kicker">SECURITY / PIN</div>
       <div class="p-sheet-title">Change PIN</div>
-      <p class="p-sheet-text">Enter a new 4–6 digit PIN. In the real app this re-wraps the database key.</p>
+      <p class="p-sheet-text">Choose a new 6-digit PIN for this device.</p>
       <label class="p-field"><span class="p-field-lab">NEW PIN</span><input data-bind="modal.newPin" type="password" inputmode="numeric" maxlength="6" value="${F.esc(m.newPin || '')}" placeholder="••••" autocomplete="off"></label>
       <label class="p-field"><span class="p-field-lab">CONFIRM PIN</span><input data-bind="modal.confirmPin" type="password" inputmode="numeric" maxlength="6" value="${F.esc(m.confirmPin || '')}" placeholder="••••" autocomplete="off"></label>
       ${m.error ? `<div class="p-err">${F.esc(m.error)}</div>` : ''}
@@ -1671,7 +1669,7 @@ function handleAction(action, data, el, e) {
       break;
     }
     case 'unlock': {
-      if (state.pin.length < 4) break;
+      if (state.pin.length < 6) break;
       state.pin = '';
       state.screen = 'vault';
       state.filter = 'ALL';
@@ -1850,11 +1848,11 @@ function handleAction(action, data, el, e) {
       if (!m) break;
       const np = (m.newPin || '').trim();
       const cp = (m.confirmPin || '').trim();
-      if (!/^\d{4,6}$/.test(np)) { m.error = 'USE 4–6 DIGITS'; render(); break; }
+      if (!/^\d{6}$/.test(np)) { m.error = 'USE 6 DIGITS'; render(); break; }
       if (np !== cp) { m.error = 'PINS DO NOT MATCH'; render(); break; }
       state.modal = null;
       render();
-      showToast('PIN UPDATED · DB KEY RE-WRAPPED (DEMO)');
+      showToast('PIN UPDATED');
       break;
     }
     case 'wipe-vault': {

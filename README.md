@@ -8,6 +8,20 @@ CipherWallet keeps payment cards, IDs, and secure notes encrypted on your device
 
 ---
 
+## Screenshots
+
+Design previews from the interactive mockup, matching the app's layout and user-facing copy. Release builds intentionally block on-device screenshots with `FLAG_SECURE`.
+
+| Unlock | Vault | Card detail |
+|:---:|:---:|:---:|
+| <img src="docs/screenshots/01-unlock.png" width="240" alt="Unlock screen" /> | <img src="docs/screenshots/02-vault.png" width="240" alt="Vault dashboard" /> | <img src="docs/screenshots/03-detail.png" width="240" alt="Card detail with flip card" /> |
+| **Add item** | **Backup & recovery** | **Emergency** |
+| <img src="docs/screenshots/04-add-item.png" width="240" alt="Add item screen" /> | <img src="docs/screenshots/05-backup.png" width="240" alt="Backup and recovery screen" /> | <img src="docs/screenshots/06-emergency.png" width="240" alt="Emergency screen" /> |
+| **Settings** | | |
+| <img src="docs/screenshots/07-settings.png" width="240" alt="Settings screen" /> | | |
+
+---
+
 ## Features
 
 ### Vault
