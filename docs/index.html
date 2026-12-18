@@ -1,0 +1,2010 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CipherWallet — Offline Card Vault · Visual System V1</title>
+<style>
+:root {
+  --ink: #0B0B09;
+  --ink-2: #0F0F0D;
+  --panel: #141411;
+  --panel-2: #1B1B17;
+  --panel-3: #24241E;
+  --line: #2B2A24;
+  --line-2: #3A3930;
+  --bone: #F2EFE5;
+  --bone-dim: #D4D0C2;
+  --muted: #989486;
+  --dim: #646158;
+  --sand: #D6B58A;
+  --sand-bg: rgba(214, 181, 138, .11);
+  --danger: #E26856;
+  --danger-bg: rgba(226, 104, 86, .11);
+  --ok: #A9C08B;
+  --ok-bg: rgba(169, 192, 139, .11);
+  --f-display: "Bahnschrift", "DIN Alternate", "Arial Narrow", "Segoe UI", sans-serif;
+  --f-body: "Segoe UI", "Inter", system-ui, -apple-system, sans-serif;
+  --f-mono: "Cascadia Mono", "Cascadia Code", Consolas, "Courier New", monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body { -webkit-font-smoothing: antialiased; }
+button, input { font: inherit; color: inherit; }
+button { -webkit-tap-highlight-color: transparent; }
+::selection { background: var(--sand); color: var(--ink); }
+
+/* ---------- Presentation shell (outside phone) ---------- */
+.page { width: 100%; max-width: 1040px; margin: 0 auto; padding-bottom: 10px; color: var(--foreground, #f2efe5); font-family: var(--f-body); }
+.hero { padding: 2px 2px 16px; }
+.hero-kicker { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-family: var(--f-mono); font-size: 9px; letter-spacing: .12em; text-transform: uppercase; color: color-mix(in srgb, var(--foreground, #f2efe5) 62%, transparent); margin-bottom: 10px; }
+.hero-dot { width: 6px; height: 6px; background: var(--sand); display: inline-block; flex: 0 0 auto; }
+.hero-title { margin: 0 0 10px; font-family: var(--f-display); font-weight: 900; font-size: clamp(30px, 5.4vw, 46px); line-height: .92; letter-spacing: -.015em; text-transform: uppercase; color: var(--foreground, #f2efe5); }
+.hero-title span { opacity: .46; }
+.hero-sub { margin: 0; max-width: 660px; font-size: 12.5px; line-height: 1.55; color: color-mix(in srgb, var(--foreground, #f2efe5) 68%, transparent); }
+.hero-sub b { color: var(--foreground, #f2efe5); font-weight: 600; }
+.hero-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.hero-meta span { font-family: var(--f-mono); font-size: 8px; letter-spacing: .08em; padding: 4px 6px; border: 1px solid color-mix(in srgb, var(--foreground, #f2efe5) 22%, transparent); color: color-mix(in srgb, var(--foreground, #f2efe5) 76%, transparent); }
+
+.jumpbar { display: flex; align-items: stretch; border: 1px solid var(--line); background: #0E0E0C; margin-bottom: 14px; min-width: 0; }
+.jump-label { display: flex; align-items: center; padding: 0 11px; font-family: var(--f-mono); font-size: 8px; letter-spacing: .12em; color: var(--dim); border-right: 1px solid var(--line); flex: 0 0 auto; }
+.jump-scroll { display: flex; overflow-x: auto; scrollbar-width: none; min-width: 0; }
+.jump-scroll::-webkit-scrollbar { display: none; }
+.jump-btn { flex: 0 0 auto; background: transparent; border: 0; border-right: 1px solid var(--line); color: var(--muted); padding: 9px 10px; font-family: var(--f-mono); font-size: 8px; letter-spacing: .06em; cursor: pointer; display: flex; align-items: center; gap: 5px; white-space: nowrap; transition: background .12s ease, color .12s ease; }
+.jump-btn b { font-weight: 600; color: var(--dim); font-size: 7px; }
+.jump-btn:hover { color: var(--bone); background: #151512; }
+.jump-btn.on { background: var(--bone); color: var(--ink); }
+.jump-btn.on b { color: rgba(11, 11, 9, .55); }
+
+.workspace { display: grid; grid-template-columns: minmax(0, 344px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.phone-col { min-width: 0; }
+.phone-shell { border: 1px solid #26251f; background: #050504; border-radius: 28px; padding: 8px 8px 0; box-shadow: 0 0 0 1px rgba(0, 0, 0, .55), 0 22px 48px rgba(0, 0, 0, .28); overflow: hidden; }
+.phone-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 8px 10px; font-family: var(--f-mono); font-size: 7.5px; letter-spacing: .09em; color: var(--dim); }
+.phone-foot button { background: transparent; border: 1px solid var(--line); color: var(--bone-dim); padding: 4px 6px; font-family: var(--f-mono); font-size: 7.5px; letter-spacing: .08em; cursor: pointer; }
+.phone-foot button:hover { border-color: var(--bone-dim); color: var(--bone); }
+
+.side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.panel { border: 1px solid var(--line); background: #0F0F0D; color: var(--bone); }
+.side-head { display: flex; justify-content: space-between; gap: 8px; padding: 8px 11px; border-bottom: 1px solid var(--line); font-family: var(--f-mono); font-size: 7.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
+.side-head span:first-child { color: var(--bone); }
+.panel-body { padding: 11px 12px 12px; }
+
+/* Inspector */
+.insp-title { margin: 2px 0 8px; font-family: var(--f-display); font-weight: 800; font-size: 22px; line-height: .98; letter-spacing: -.01em; text-transform: uppercase; color: var(--bone); }
+.insp-desc { margin: 0 0 4px; color: var(--bone-dim); font-size: 11.5px; line-height: 1.5; }
+.insp-sub { margin: 12px 0 6px; font-family: var(--f-mono); font-size: 8px; letter-spacing: .14em; color: var(--dim); }
+.hint-list { display: flex; flex-direction: column; }
+.hint { display: flex; gap: 8px; align-items: flex-start; padding: 6px 0; border-top: 1px solid var(--line); font-size: 11px; line-height: 1.4; color: var(--bone-dim); }
+.hint:first-child { border-top: 0; padding-top: 0; }
+.hint-key { flex: 0 0 auto; min-width: 34px; text-align: center; margin-top: 1px; padding: 2px 4px; font-family: var(--f-mono); font-size: 7.5px; letter-spacing: .08em; border: 1px solid var(--line-2); color: var(--sand); }
+.tagrow { display: flex; flex-wrap: wrap; gap: 5px; }
+.token-tag { font-family: var(--f-mono); font-size: 8px; letter-spacing: .05em; padding: 4px 6px; border: 1px solid var(--line); background: var(--panel-2); color: var(--bone-dim); }
+.compose-line { display: flex; flex-wrap: wrap; gap: 4px; align-items: baseline; font-family: var(--f-mono); font-size: 8px; letter-spacing: .02em; color: var(--sand); line-height: 1.5; }
+.compose-line i { font-style: normal; color: var(--dim); }
+
+/* Flow */
+.flow-wrap { display: flex; flex-direction: column; gap: 6px; }
+.flow-row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.flow-node { background: var(--panel-2); border: 1px solid var(--line); color: var(--muted); font-family: var(--f-mono); font-size: 8px; letter-spacing: .05em; padding: 5px 7px; cursor: pointer; white-space: nowrap; transition: background .12s ease, color .12s ease, border-color .12s ease; }
+.flow-node:hover { color: var(--bone); border-color: var(--line-2); }
+.flow-node.on { background: var(--bone); border-color: var(--bone); color: var(--ink); }
+.flow-arrow { font-family: var(--f-mono); font-size: 9px; color: var(--dim); }
+.flow-branch { font-family: var(--f-mono); font-size: 8px; color: var(--dim); padding-left: 8px; border-left: 1px solid var(--line); margin-left: 8px; display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.side-note { margin: 9px 0 0; font-size: 10.5px; line-height: 1.45; color: var(--dim); }
+
+/* Design tokens */
+.sw-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.sw { border: 1px solid var(--line); background: var(--panel-2); padding: 5px; min-width: 0; }
+.sw i { display: block; height: 24px; border: 1px solid rgba(255, 255, 255, .09); margin-bottom: 5px; }
+.sw b { display: block; font-family: var(--f-mono); font-size: 7.5px; font-weight: 600; letter-spacing: .04em; color: var(--bone); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sw span { display: block; font-family: var(--f-mono); font-size: 7px; color: var(--dim); margin-top: 1px; }
+.type-stack { margin-top: 10px; }
+.type-row { display: flex; align-items: baseline; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); }
+.type-row:first-child { border-top: 0; padding-top: 0; }
+.type-sample { flex: 0 0 42px; font-family: var(--f-display); font-weight: 900; font-size: 24px; line-height: 1; color: var(--bone); }
+.type-sample.sans { font-family: var(--f-body); font-weight: 600; font-size: 20px; }
+.type-sample.mono { font-family: var(--f-mono); font-weight: 600; font-size: 15px; letter-spacing: -.05em; }
+.type-meta { font-family: var(--f-mono); font-size: 8px; line-height: 1.55; letter-spacing: .03em; color: var(--dim); }
+.type-meta b { color: var(--bone-dim); font-weight: 600; }
+.shape-row { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; }
+.shape-chip { font-family: var(--f-mono); font-size: 7.5px; letter-spacing: .07em; border: 1px solid var(--line); padding: 4px 6px; color: var(--bone-dim); }
+
+/* Component shelf */
+.shelf-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 8px 0; border-top: 1px solid var(--line); }
+.shelf-row:first-child { border-top: 0; padding-top: 0; }
+.shelf-row:last-child { padding-bottom: 0; }
+.shelf-label { flex: 0 0 58px; font-family: var(--f-mono); font-size: 7.5px; letter-spacing: .1em; color: var(--dim); }
+.s-demo { font-family: var(--f-mono); font-size: 7.5px; letter-spacing: .08em; padding: 5px 7px; border: 1px solid var(--line); color: var(--bone-dim); display: inline-flex; align-items: center; gap: 4px; line-height: 1; white-space: nowrap; }
+.s-btn-p { background: var(--bone); border-color: var(--bone); color: var(--ink); font-weight: 700; }
+.s-btn-l { background: transparent; border-color: var(--bone-dim); color: var(--bone); }
+.s-btn-d { background: var(--danger-bg); border-color: var(--danger); color: var(--danger); }
+.s-chip { padding: 4px 5px; color: var(--muted); }
+.s-chip.on { background: var(--bone); border-color: var(--bone); color: var(--ink); }
+.s-chip.sand { color: var(--sand); border-color: rgba(214, 181, 138, .35); background: var(--sand-bg); }
+.s-chip.danger { color: var(--danger); border-color: rgba(226, 104, 86, .35); background: var(--danger-bg); }
+.s-input { flex: 1 1 110px; color: var(--dim); justify-content: flex-start; background: var(--panel-2); }
+.s-sw { width: 34px; height: 18px; border: 1px solid var(--line-2); background: var(--panel-2); padding: 2px; justify-content: flex-end; }
+.s-sw i { width: 12px; height: 12px; background: var(--bone); display: block; }
+.s-blocks { display: flex; gap: 2px; flex: 1; }
+.s-blocks i { flex: 1; height: 5px; background: var(--bone); }
+
+/* ---------- Phone frame & app ---------- */
+.phone-screen { position: relative; display: flex; flex-direction: column; height: 700px; background: var(--ink); background-image: radial-gradient(120% 62% at 50% -8%, rgba(242, 239, 229, .06), transparent 58%); color: var(--bone); border: 1px solid #20201b; border-radius: 18px; overflow: hidden; font-family: var(--f-body); font-size: 12px; line-height: 1.35; }
+.ic { display: inline-block; vertical-align: middle; flex: 0 0 auto; }
+.statusbar { flex: 0 0 26px; height: 26px; display: flex; align-items: center; justify-content: space-between; padding: 0 14px; font-family: var(--f-mono); font-size: 9px; letter-spacing: .02em; color: var(--bone); user-select: none; }
+.sb-time { font-weight: 600; }
+.sb-right { display: inline-flex; align-items: center; gap: 6px; color: var(--bone-dim); }
+.sb-bat { display: inline-block; width: 17px; height: 9px; border: 1px solid var(--bone-dim); padding: 1px; position: relative; }
+.sb-bat::after { content: ""; position: absolute; right: -3px; top: 2px; width: 2px; height: 4px; background: var(--bone-dim); }
+.sb-bat i { display: block; height: 100%; width: 78%; background: var(--bone); }
+.sb-sig { display: inline-flex; align-items: flex-end; gap: 1.5px; height: 8px; }
+.sb-sig i { display: block; width: 2px; background: var(--bone-dim); }
+.sb-sig i:nth-child(1) { height: 3px; } .sb-sig i:nth-child(2) { height: 5px; } .sb-sig i:nth-child(3) { height: 7px; } .sb-sig i:nth-child(4) { height: 8px; opacity: .35; }
+
+#screenHost { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; position: relative; scrollbar-width: none; }
+#screenHost::-webkit-scrollbar { display: none; }
+#navHost { flex: 0 0 auto; }
+#navHost:empty { display: none; }
+#fabHost { position: absolute; right: 14px; bottom: 72px; z-index: 55; pointer-events: none; }
+#fabHost > * { pointer-events: auto; }
+
+.p-screen { padding: 10px 14px 18px; min-height: 100%; position: relative; }
+.p-screen.enter { animation: pIn .22s cubic-bezier(.2, .8, .2, 1); }
+@keyframes pIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+
+.p-topline { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 0 11px; }
+.p-topline-b { padding: 0 0 10px; margin-bottom: 12px; border-bottom: 1px solid var(--line); }
+.p-brand { display: inline-flex; align-items: center; gap: 7px; font-family: var(--f-display); font-size: 10px; font-weight: 800; letter-spacing: .12em; color: var(--bone); }
+.p-brand-mark { display: inline-flex; width: 18px; height: 18px; align-items: center; justify-content: center; background: var(--bone); color: var(--ink); font-family: var(--f-display); font-size: 12px; font-weight: 900; letter-spacing: 0; }
+.p-topbtns { display: inline-flex; gap: 6px; }
+.p-iconbtn { width: 30px; height: 30px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line); background: var(--panel); color: var(--bone-dim); cursor: pointer; transition: border-color .12s ease, color .12s ease, background .12s ease; }
+.p-iconbtn:hover { border-color: var(--line-2); color: var(--bone); background: var(--panel-2); }
+.p-iconbtn-s { width: 22px; height: 22px; border-color: var(--line); color: var(--muted); }
+.p-title-mid { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 7px; font-family: var(--f-display); font-size: 11px; font-weight: 800; letter-spacing: .1em; color: var(--bone); white-space: nowrap; }
+.p-topspacer { width: 30px; flex: 0 0 30px; }
+.p-tag { display: inline-flex; align-items: center; gap: 4px; font-family: var(--f-mono); font-size: 7.5px; font-weight: 600; letter-spacing: .08em; line-height: 1; padding: 4px 5px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.p-tag-line { border-color: var(--line-2); color: var(--bone-dim); background: rgba(242, 239, 229, .02); }
+.p-tag-bone { background: var(--bone); border-color: var(--bone); color: var(--ink); }
+.p-tag-sand { background: var(--sand-bg); border-color: rgba(214, 181, 138, .35); color: var(--sand); }
+.p-tag-ok { background: var(--ok-bg); border-color: rgba(169, 192, 139, .32); color: var(--ok); }
+.p-tag-danger { background: var(--danger-bg); border-color: rgba(226, 104, 86, .35); color: var(--danger); }
+.p-micro { font-family: var(--f-mono); font-size: 7.5px; letter-spacing: .11em; text-transform: uppercase; color: var(--dim); line-height: 1.4; }
+.p-display { font-family: var(--f-display); font-weight: 900; font-size: 36px; line-height: .9; letter-spacing: -.015em; text-transform: uppercase; color: var(--bone); }
+.p-display-count { font-family: var(--f-mono); font-weight: 500; font-size: 12px; letter-spacing: .02em; color: var(--muted); vertical-align: middle; margin-left: 3px; }
+.p-display-xl { font-size: 36px; }
+.p-display-md { font-size: 27px; line-height: .94; }
+.p-display-sm { font-size: 24px; line-height: .92; }
+.p-muted { color: var(--muted); }
+.p-small { font-size: 10.5px; line-height: 1.5; }
+
+/* * buttons / fields / chips * */
+.p-btn { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid transparent; display: inline-flex; align-items: center; justify-content: center; gap: 7px; font-family: var(--f-display); font-size: 10.5px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; cursor: pointer; transition: transform .08s ease, background .12s ease, border-color .12s ease, color .12s ease, opacity .12s ease; }
+.p-btn:active:not(:disabled) { transform: translateY(1px); }
+.p-btn:disabled { opacity: .34; cursor: not-allowed; }
+.p-btn-primary { background: var(--bone); border-color: var(--bone); color: var(--ink); }
+.p-btn-primary:hover:not(:disabled) { background: #ffffff; border-color: #ffffff; }
+.p-btn-line { background: transparent; border-color: var(--bone-dim); color: var(--bone); }
+.p-btn-line:hover:not(:disabled) { background: rgba(242, 239, 229, .06); border-color: var(--bone); }
+.p-btn-danger { background: var(--danger-bg); border-color: var(--danger); color: var(--danger); }
+.p-btn-danger:hover:not(:disabled) { background: rgba(226, 104, 86, .2); }
+.p-btn-sm { min-height: 34px; padding: 0 9px; font-size: 8.5px; letter-spacing: .09em; width: auto; flex: 1 1 0; }
+.p-chiprow { display: flex; flex-wrap: wrap; gap: 6px; }
+.p-chip { background: transparent; border: 1px solid var(--line); color: var(--muted); padding: 5px 7px; font-family: var(--f-mono); font-size: 8px; font-weight: 600; letter-spacing: .07em; line-height: 1; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; transition: background .12s ease, color .12s ease, border-color .12s ease; }
+.p-chip:hover { color: var(--bone); border-color: var(--line-2); }
+.p-chip.on { background: var(--bone); border-color: var(--bone); color: var(--ink); }
+.p-field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 10px; }
+.p-field-lab { font-family: var(--f-mono); font-size: 7.5px; letter-spacing: .11em; color: var(--dim); text-transform: uppercase; }
+.p-field input, .p-input { width: 100%; height: 38px; background: var(--panel-2); border: 1px solid var(--line); color: var(--bone); padding: 0 10px; font-family: var(--f-body); font-size: 12px; outline: none; border-radius: 0; appearance: none; }
+.p-field input::placeholder, .p-input::placeholder { color: var(--dim); }
+.p-field input:focus, .p-input:focus { border-color: var(--bone-dim); background: #191915; }
+.p-field input.invalid { border-color: var(--danger); }
+.p-err { margin: -4px 0 9px; font-family: var(--f-mono); font-size: 7.5px; letter-spacing: .08em; color: var(--danger); }
+.p-switch { width: 38px; height: 21px; flex: 0 0 38px; padding: 2px; border: 1px solid var(--line-2); background: var(--panel-2); cursor: pointer; display: flex; align-items: center; justify-content: flex-start; transition: background .12s ease, border-color .12s ease; }
+.p-switch i { display: block; width: 15px; height: 15px; background: var(--dim); transition: transform .16s ease, background .16s ease; }
+.p-switch.on { background: rgba(242, 239, 229, .1); border-color: var(--bone-dim); justify-content: flex-end; }
+.p-switch.on i { background: var(--bone); }
+.p-segs { display: flex; border: 1px solid var(--line); background: var(--panel); margin-top: 8px; }
+.p-seg { flex: 1; height: 28px; padding: 0; background: transparent; border: 0; border-right: 1px solid var(--line); color: var(--muted); font-family: var(--f-mono); font-size: 8px; letter-spacing: .06em; cursor: pointer; }
+.p-seg:last-child { border-right: 0; }
+.p-seg.on { background: var(--bone); color: var(--ink); font-weight: 700; }
+
+/* * sections * */
+.p-section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 15px 0 8px; }
+.p-section-label { font-family: var(--f-mono); font-size: 8px; font-weight: 600; letter-spacing: .13em; text-transform: uppercase; color: var(--muted); }
+.p-tags { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+
+/* * unlock * */
+.p-unlock { display: flex; flex-direction: column; padding-bottom: 13px; }
+.p-unlock-hero { display: flex; flex-direction: column; align-items: flex-start; padding: 6px 0 11px; }
+.p-lock-tile { width: 42px; height: 42px; border: 1px solid var(--line-2); background: var(--panel-2); color: var(--bone); display: flex; align-items: center; justify-content: center; margin-bottom: 11px; position: relative; }
+.p-lock-tile::after { content: ""; position: absolute; right: -1px; bottom: -1px; width: 7px; height: 7px; background: var(--sand); }
+.p-lock-tile-s { width: 34px; height: 34px; margin-bottom: 0; }
+.p-lock-tile-s::after { width: 5px; height: 5px; }
+.p-unlock-hero .p-display { margin: 3px 0 6px; }
+.p-unlock-copy { margin: 0; font-size: 10.5px; line-height: 1.45; color: var(--muted); letter-spacing: .01em; }
+.p-pin-zone { margin: 0 0 11px; }
+.p-pinrow { display: flex; gap: 6px; margin-bottom: 7px; }
+.p-pin-cell { display: block; flex: 1 1 0; height: 27px; border: 1px solid var(--line-2); background: var(--panel); position: relative; }
+.p-pin-cell.on { background: var(--bone); border-color: var(--bone); }
+.p-pin-cell.on::after { content: ""; position: absolute; inset: 5px; border: 1px solid rgba(11, 11, 9, .34); }
+.p-pin-meta { display: flex; justify-content: space-between; font-family: var(--f-mono); font-size: 7.5px; letter-spacing: .08em; color: var(--dim); }
+.p-keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; margin-bottom: 12px; }
+.p-key { height: 43px; padding: 0; border: 1px solid var(--line); background: var(--panel); color: var(--bone); font-family: var(--f-display); font-size: 18px; font-weight: 600; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 5px; transition: background .1s ease, border-color .1s ease, transform .08s ease; }
+.p-key:hover { background: var(--panel-2); border-color: var(--line-2); }
+.p-key:active { transform: translateY(1px); background: #20201b; }
+.p-key-bio { flex-direction: column; gap: 1px; font-family: var(--f-mono); font-size: 7px; letter-spacing: .1em; color: var(--sand); }
+.p-key-bio.is-off { color: var(--dim); opacity: .45; }
+.p-key-del { color: var(--muted); }
+.p-unlock-btn { margin-bottom: 9px; }
+.p-secure-note { display: flex; align-items: center; justify-content: center; gap: 5px; font-family: var(--f-mono); font-size: 7px; letter-spacing: .07em; color: var(--dim); text-align: center; line-height: 1.4; }
+
+/* * vault dashboard * */
+.p-hero-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.p-hero-row .p-display { margin-top: 3px; }
+.p-seal { flex: 0 0 auto; border: 1px solid var(--line); background: var(--panel); padding: 6px 7px; display: flex; align-items: center; gap: 6px; margin-bottom: 2px; }
+.p-seal .ic { color: var(--sand); }
+.p-seal b { display: block; font-family: var(--f-mono); font-size: 8px; font-weight: 600; letter-spacing: .04em; color: var(--bone); }
+.p-seal span { display: block; font-family: var(--f-mono); font-size: 6.5px; letter-spacing: .08em; color: var(--dim); margin-top: 1px; }
+.p-integrity { border: 1px solid var(--line); background: var(--panel); padding: 8px 9px; margin-bottom: 8px; }
+.p-integrity-top { display: flex; justify-content: space-between; gap: 8px; font-family: var(--f-mono); font-size: 7px; letter-spacing: .1em; color: var(--dim); margin-bottom: 6px; }
+.p-integrity-top span:first-child { color: var(--bone-dim); }
+.p-blocks { display: flex; gap: 3px; }
+.p-blocks i { display: block; flex: 1; height: 5px; background: var(--panel-3); }
+.p-blocks i.on { background: var(--bone); }
+.p-blocks i.on:nth-child(n+10) { background: var(--sand); }
+.p-stats { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--line); border-bottom: 0; background: var(--panel); margin-bottom: 2px; }
+.p-stat { padding: 7px 7px 6px; border-right: 1px solid var(--line); min-width: 0; }
+.p-stat:last-child { border-right: 0; }
+.p-stat span { display: block; font-family: var(--f-mono); font-size: 6.5px; letter-spacing: .1em; color: var(--dim); margin-bottom: 3px; }
+.p-stat b { display: block; font-family: var(--f-mono); font-size: 11px; font-weight: 600; letter-spacing: .02em; color: var(--bone); line-height: 1; }
+.p-stat b.is-sand { color: var(--sand); }
+.p-due-row { display: flex; gap: 8px; overflow-x: auto; padding: 0 0 2px; margin: 0 -14px; padding-left: 14px; padding-right: 14px; scrollbar-width: none; }
+.p-due-row::-webkit-scrollbar { display: none; }
+.p-due { flex: 0 0 180px; background: var(--panel); border: 1px solid var(--line); padding: 9px 10px; text-align: left; color: var(--bone); cursor: pointer; display: flex; flex-direction: column; gap: 8px; font-family: var(--f-body); transition: border-color .12s ease, background .12s ease; }
+.p-due:hover { border-color: var(--line-2); background: var(--panel-2); }
+.p-due.is-urgent { border-left: 2px solid var(--sand); }
+.p-due-top { display: flex; align-items: center; justify-content: space-between; color: var(--muted); }
+.p-due-name { font-size: 10px; color: var(--muted); line-height: 1.3; }
+.p-due-amt { font-family: var(--f-display); font-size: 19px; font-weight: 800; letter-spacing: -.01em; color: var(--bone); line-height: 1; }
+.p-due-amt.is-small { font-family: var(--f-mono); font-size: 10px; font-weight: 500; letter-spacing: .04em; color: var(--sand); }
+.p-progress { height: 4px; background: var(--panel-3); width: 100%; }
+.p-progress i { display: block; height: 100%; background: var(--sand); }
+.p-due-foot { display: flex; justify-content: space-between; align-items: center; gap: 4px; font-family: var(--f-mono); font-size: 6.5px; letter-spacing: .06em; color: var(--dim); }
+.p-empty-line { border: 1px dashed var(--line-2); padding: 12px; font-family: var(--f-mono); font-size: 8px; letter-spacing: .07em; color: var(--dim); text-align: center; }
+.p-vault-list { display: flex; flex-direction: column; gap: 7px; }
+.p-item { width: 100%; display: flex; align-items: center; gap: 9px; text-align: left; background: var(--panel); border: 1px solid var(--line); padding: 8px 9px; cursor: pointer; color: var(--bone); font-family: var(--f-body); transition: border-color .12s ease, background .12s ease; }
+.p-item:hover { border-color: var(--line-2); background: var(--panel-2); }
+.p-item > .ic { color: var(--dim); margin-left: auto; }
+.p-thumb { flex: 0 0 55px; width: 55px; height: 36px; border: 1px solid var(--line); padding: 4px; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; overflow: hidden; }
+.p-thumb span { font-family: var(--f-mono); font-size: 6.5px; font-weight: 600; letter-spacing: .04em; line-height: 1; }
+.p-thumb.theme-platinum, .cc-face.theme-platinum { background: linear-gradient(135deg, #f7f4ea 0%, #dcd7c7 52%, #a6a092 100%); color: #11110e; border-color: #fffdf5; }
+.p-thumb.theme-matte, .cc-face.theme-matte { background: radial-gradient(130% 120% at 88% 0%, #2d2c26 0%, #161612 46%, #0b0b09 100%); color: var(--bone); border-color: #3a3931; }
+.p-thumb.theme-deep, .cc-face.theme-deep { background: linear-gradient(140deg, #3d3c35 0%, #1c1c18 55%, #0e0e0c 100%); color: var(--bone); border-color: #4b493f; }
+.p-thumb-record { flex: 0 0 55px; width: 55px; height: 36px; border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); display: flex; align-items: center; justify-content: center; }
+.p-thumb-s { flex: 0 0 48px; width: 48px; height: 32px; }
+.p-item-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.p-item-title { font-family: var(--f-display); font-weight: 700; font-size: 11.5px; letter-spacing: .01em; color: var(--bone); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.1; }
+.p-item-sub { font-family: var(--f-mono); font-size: 7.5px; letter-spacing: .02em; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.p-item .p-tag { padding: 3px 4px; font-size: 6.5px; }
+.p-empty-state { border: 1px dashed var(--line-2); padding: 18px 13px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; background: var(--panel); }
+.p-empty-state b { font-family: var(--f-display); font-size: 15px; letter-spacing: .02em; color: var(--bone); text-transform: uppercase; }
+.p-empty-state p { margin: 0; font-size: 10.5px; color: var(--muted); line-height: 1.4; }
+.p-empty-state .p-btn { min-height: 34px; font-size: 9px; width: auto; padding: 0 12px; }
+.p-fab { width: 46px; height: 46px; padding: 0; display: flex; align-items: center; justify-content: center; background: var(--bone); color: var(--ink); border: 1px solid var(--bone); cursor: pointer; box-shadow: 0 6px 16px rgba(0, 0, 0, .35); transition: transform .08s ease, background .12s ease; }
+.p-fab:hover { background: #ffffff; }
+.p-fab:active { transform: translateY(1px); }
+
+/* * bottom nav * */
+.p-nav { display: flex; border-top: 1px solid var(--line); background: #0B0B09; height: 58px; }
+.p-nav-item { position: relative; flex: 1; padding: 0; background: transparent; border: 0; color: var(--dim); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-family: var(--f-mono); font-size: 7.5px; font-weight: 600; letter-spacing: .11em; cursor: pointer; transition: color .12s ease; }
+.p-nav-item:hover { color: var(--bone-dim); }
+.p-nav-item.on { color: var(--bone); }
+.p-nav-item.on::before { content: ""; position: absolute; top: -1px; left: 26%; right: 26%; height: 2px; background: var(--bone); }
+
+/* * detail & card flip * */
+.p-detail-body { padding-bottom: 2px; }
+.p-card-stage { margin: 0 0 8px; }
+.flip-card { width: 100%; aspect-ratio: 1.586; perspective: 1100px; cursor: pointer; user-select: none; -webkit-user-select: none; }
+.flip-inner { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; transition: transform .62s cubic-bezier(.2, .8, .2, 1); }
+.flip-card.flipped .flip-inner { transform: rotateY(180deg); }
+.cc-face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; border: 1px solid var(--line); padding: 13px 14px; display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; box-shadow: 0 14px 28px rgba(0, 0, 0, .28); border-radius: 6px; }
+.cc-face::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(115deg, transparent 0 16px, rgba(255, 255, 255, .025) 16px 17px); pointer-events: none; }
+.cc-front { }
+.cc-back { transform: rotateY(180deg); padding: 0; justify-content: flex-start; }
+.cc-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; position: relative; z-index: 1; }
+.cc-topleft { display: flex; flex-direction: column; gap: 5px; }
+.cc-kicker { font-family: var(--f-mono); font-size: 6.5px; font-weight: 600; letter-spacing: .15em; opacity: .58; }
+.cc-contactless { opacity: .62; display: inline-flex; }
+.cc-network { font-family: var(--f-display); font-weight: 900; font-size: 14px; font-style: italic; letter-spacing: .02em; line-height: 1; max-width: 110px; text-align: right; overflow: hidden; white-space: nowrap; }
+.cc-mid { position: relative; z-index: 1; }
+.cc-chip { width: 31px; height: 21px; border: 1px solid currentColor; opacity: .48; display: flex; align-items: center; justify-content: center; }
+.cc-chip i { width: 17px; height: 11px; border: 1px solid currentColor; display: block; }
+.cc-bottom { position: relative; z-index: 1; }
+.cc-holder-lab { font-family: var(--f-mono); font-size: 6px; letter-spacing: .12em; opacity: .55; margin-bottom: 2px; }
+.cc-holder { font-family: var(--f-display); font-weight: 700; font-size: 11.5px; letter-spacing: .05em; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cc-numrow { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; margin-top: 8px; }
+.cc-number { font-family: var(--f-mono); font-size: 11.5px; letter-spacing: .05em; white-space: nowrap; }
+.cc-exp { font-family: var(--f-mono); font-size: 9px; letter-spacing: .03em; opacity: .8; white-space: nowrap; }
+.cc-magstripe { height: 30px; background: #050504; margin-top: 12px; width: 100%; flex: 0 0 auto; }
+.cc-back-body { flex: 1; padding: 10px 14px 12px; display: flex; flex-direction: column; gap: 7px; position: relative; z-index: 1; }
+.cc-sign { height: 22px; background: rgba(242, 239, 229, .86); display: flex; align-items: center; padding: 0 7px; }
+.cc-sign span { font-family: var(--f-mono); font-size: 6px; letter-spacing: .11em; color: rgba(11, 11, 9, .56); }
+.cvv-hold { margin-left: auto; width: 64px; height: 28px; padding: 0; background: var(--bone); color: var(--ink); border: 1px solid var(--ink); display: flex; align-items: center; justify-content: center; font-family: var(--f-mono); font-size: 13px; font-weight: 700; letter-spacing: .06em; cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: none; }
+.cvv-hold.show { background: #ffffff; }
+.cc-back-hint { font-family: var(--f-mono); font-size: 6.5px; letter-spacing: .11em; text-align: right; opacity: .55; margin-top: -2px; }
+.cc-back-foot { margin-top: auto; display: flex; justify-content: space-between; gap: 8px; font-family: var(--f-mono); font-size: 6.5px; letter-spacing: .04em; opacity: .58; }
+.p-hintrow { display: flex; justify-content: space-between; gap: 8px; font-family: var(--f-mono); font-size: 6.5px; letter-spacing: .08em; color: var(--dim); padding: 0 1px 10px; }
+.p-hintrow span { display: inline-flex; align-items: center; gap: 4px; }
+.p-duebanner { display: flex; align-items: center; justify-content: space-between; gap: 8px; border: 1px solid var(--line); background: var(--panel); padding: 8px 9px; margin-bottom: 14px; }
+.p-duebanner b { display: block; font-family: var(--f-mono); font-size: 9px; font-weight: 600; letter-spacing: .04em; color: var(--bone); margin-top: 2px; }
+.p-info-box { border: 1px solid var(--line); background: var(--panel); margin-bottom: 13px; }
+.p-info-row { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-bottom: 1px solid var(--line); min-height: 44px; }
+.p-info-row:last-child { border-bottom: 0; }
+.p-info-ic { flex: 0 0 26px; width: 26px; height: 26px; border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); display: flex; align-items: center; justify-content: center; }
+.p-info-main { flex: 1 1 auto; min-width: 0; }
+.p-info-lab { display: block; font-family: var(--f-mono); font-size: 6.5px; letter-spacing: .09em; color: var(--dim); margin-bottom: 2px; }
+.p-info-val { display: block; font-family: var(--f-mono); font-size: 10px; letter-spacing: .02em; color: var(--bone); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.p-info-val.is-mono { letter-spacing: .03em; }
+.p-mini-actions { display: inline-flex; gap: 4px; flex: 0 0 auto; }
+.p-mini-icon { width: 26px; height: 26px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); cursor: pointer; transition: color .12s ease, border-color .12s ease; }
+.p-mini-icon:hover { color: var(--bone); border-color: var(--line-2); }
+.p-notes { border: 1px solid var(--line); background: var(--panel); padding: 10px 11px; }
+.p-notes p { margin: 4px 0 0; color: var(--bone-dim); font-size: 11px; line-height: 1.5; }
+.p-notes .p-rule { height: 1px; background: var(--line); margin: 10px 0; }
+.p-actioncol { display: flex; flex-direction: column; gap: 8px; margin-top: 13px; }
+.p-textbtn { width: 100%; background: transparent; border: 0; padding: 8px 4px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-family: var(--f-mono); font-size: 8px; letter-spacing: .09em; cursor: pointer; }
+.p-danger { color: var(--danger); }
+.p-danger:hover { color: #ff8875; }
+.p-record-title { margin: 0 0 8px; }
+.p-record-hero { border: 1px solid var(--line); background: var(--panel); padding: 11px; margin-bottom: 13px; }
+.p-record-hero .p-display { margin: 4px 0 6px; }
+
+/* * add item * */
+.p-billing { border: 1px solid var(--line); background: var(--panel); padding: 9px 10px; margin-bottom: 12px; }
+.p-toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.p-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.p-two .p-field { margin-bottom: 0; }
+.p-fieldcard { border: 1px solid var(--line); background: var(--panel); padding: 9px 10px 2px; margin-bottom: 8px; }
+.p-fieldcard-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.p-addrow { display: flex; gap: 6px; margin: 2px 0 14px; }
+.p-addrow .p-btn { min-width: 0; }
+.p-stickyfoot { position: sticky; bottom: 0; padding: 10px 0 0; margin-top: 2px; background: linear-gradient(to bottom, rgba(11, 11, 9, 0), var(--ink) 28%); z-index: 5; }
+
+/* * backup * */
+.p-backup-hero { display: flex; flex-direction: column; align-items: flex-start; margin-bottom: 12px; }
+.p-backup-hero .p-display { margin: 2px 0 7px; }
+.p-actioncol-tight { display: flex; flex-direction: column; gap: 7px; margin-bottom: 12px; }
+.p-actioncard { width: 100%; display: flex; align-items: center; gap: 9px; text-align: left; background: var(--panel); border: 1px solid var(--line); padding: 9px 10px; color: var(--bone); cursor: pointer; font-family: var(--f-body); transition: border-color .12s ease, background .12s ease; }
+.p-actioncard:hover { border-color: var(--line-2); background: var(--panel-2); }
+.p-actioncard > .ic { color: var(--dim); margin-left: auto; }
+.p-ac-ic { flex: 0 0 28px; width: 28px; height: 28px; border: 1px solid var(--line-2); background: var(--bone); color: var(--ink); display: flex; align-items: center; justify-content: center; }
+.p-ac-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.p-ac-main b { font-family: var(--f-display); font-size: 10.5px; font-weight: 700; letter-spacing: .02em; color: var(--bone); }
+.p-ac-main small { font-family: var(--f-mono); font-size: 7px; letter-spacing: .02em; color: var(--muted); }
+.p-export-receipt { border: 1px solid rgba(214, 181, 138, .32); background: var(--sand-bg); padding: 9px 10px; margin-bottom: 4px; }
+.p-receipt-file { font-family: var(--f-mono); font-size: 9.5px; color: var(--bone); margin: 4px 0 7px; word-break: break-all; }
+.p-pass-wrap { position: relative; margin-bottom: 9px; }
+.p-pass-wrap .p-input { padding-right: 36px; }
+.p-pass-eye { position: absolute; right: 0; top: 0; width: 36px; height: 38px; padding: 0; background: transparent; border: 1px solid var(--line); border-left: 0; color: var(--muted); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.p-pass-eye:hover { color: var(--bone); }
+.p-strength-top { display: flex; justify-content: space-between; font-family: var(--f-mono); font-size: 7px; letter-spacing: .08em; color: var(--dim); margin-bottom: 4px; }
+.p-strength-top b { color: var(--bone); font-weight: 600; }
+.p-strength-bar { height: 5px; background: var(--panel-3); margin-bottom: 5px; }
+.p-strength-bar i { display: block; height: 100%; width: 0; background: var(--dim); transition: width .18s ease, background .18s ease; }
+.p-strength-bar i.is-good { background: var(--sand); }
+.p-strength-bar i.is-strong { background: var(--bone); }
+.p-strength-hint { font-family: var(--f-mono); font-size: 6.5px; letter-spacing: .03em; line-height: 1.45; color: var(--dim); }
+
+/* * emergency * */
+.p-alert-tile { width: 34px; height: 34px; border: 1px solid var(--line-2); background: var(--panel); display: flex; align-items: center; justify-content: center; color: var(--bone); flex: 0 0 34px; }
+.p-banner { display: flex; gap: 10px; background: var(--bone); color: var(--ink); padding: 10px 11px; margin-bottom: 14px; }
+.p-banner-ic { flex: 0 0 26px; width: 26px; height: 26px; background: var(--ink); color: var(--bone); display: flex; align-items: center; justify-content: center; }
+.p-banner-title { font-family: var(--f-display); font-size: 14px; font-weight: 800; letter-spacing: .01em; line-height: 1; margin-bottom: 4px; }
+.p-banner p { margin: 0; font-size: 10px; line-height: 1.42; color: #34332e; font-weight: 500; }
+.p-em-card { border: 1px solid var(--line); background: var(--panel); padding: 9px 10px; margin-bottom: 8px; }
+.p-em-card.is-lost { border-color: rgba(226, 104, 86, .45); }
+.p-em-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.p-em-info { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.p-em-info .p-item-title { white-space: normal; line-height: 1.15; }
+.p-em-actions { display: flex; gap: 6px; }
+.p-em-actions .p-btn-sm { min-height: 32px; }
+.p-fraud-link { width: 100%; margin-top: 4px; padding: 11px 4px; background: transparent; border: 0; color: var(--bone); display: flex; align-items: center; justify-content: center; gap: 6px; font-family: var(--f-mono); font-size: 8px; letter-spacing: .08em; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.p-fraud-link:hover { color: var(--sand); }
+.p-em-note { display: flex; align-items: center; justify-content: center; gap: 5px; margin-top: 10px; font-family: var(--f-mono); font-size: 6.5px; letter-spacing: .06em; line-height: 1.45; color: var(--dim); text-align: center; }
+
+/* * settings * */
+.p-vault-card { border: 1px solid var(--line); background: var(--panel); padding: 10px 11px; margin-bottom: 11px; }
+.p-vault-card-top { display: flex; align-items: center; gap: 9px; margin-bottom: 11px; }
+.p-vc-title { font-family: var(--f-display); font-size: 14px; font-weight: 800; letter-spacing: .02em; line-height: 1.1; color: var(--bone); margin-top: 2px; }
+.p-statusdot { margin-left: auto; width: 22px; height: 22px; border: 1px solid rgba(169, 192, 139, .35); background: var(--ok-bg); color: var(--ok); display: flex; align-items: center; justify-content: center; }
+.p-vc-grid { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
+.p-vc-grid div { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 6px 7px; min-width: 0; }
+.p-vc-grid span { display: block; font-family: var(--f-mono); font-size: 6.5px; letter-spacing: .1em; color: var(--dim); margin-bottom: 2px; }
+.p-vc-grid b { display: block; font-family: var(--f-mono); font-size: 9px; font-weight: 600; letter-spacing: .02em; color: var(--bone); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.p-set-row, .p-set-block { width: 100%; text-align: left; background: var(--panel); border: 1px solid var(--line); padding: 9px 10px; margin-bottom: 7px; display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--bone); font-family: var(--f-body); }
+.p-set-block { flex-direction: column; align-items: stretch; gap: 0; }
+.p-set-btn { cursor: pointer; transition: border-color .12s ease, background .12s ease; }
+.p-set-btn:hover { border-color: var(--line-2); background: var(--panel-2); }
+.p-set-info { min-width: 0; }
+.p-set-title { display: block; font-family: var(--f-mono); font-size: 8.5px; font-weight: 600; letter-spacing: .08em; color: var(--bone); line-height: 1.3; }
+.p-set-sub { display: block; margin-top: 3px; font-size: 9.5px; color: var(--muted); line-height: 1.35; }
+.p-row-arrow { color: var(--dim); display: inline-flex; flex: 0 0 auto; }
+.p-danger-text { color: var(--danger); }
+.p-wipe-block { flex-direction: row; align-items: center; border-color: rgba(226, 104, 86, .24); }
+.p-wipe-block .p-btn { flex: 0 0 auto; }
+.p-about { margin-top: 12px; text-align: center; font-family: var(--f-mono); font-size: 6.5px; letter-spacing: .08em; line-height: 1.5; color: var(--dim); }
+
+/* * toast & sheet * */
+#toast { position: absolute; left: 50%; bottom: 70px; transform: translate(-50%, 8px); opacity: 0; pointer-events: none; z-index: 95; max-width: 86%; background: var(--bone); color: var(--ink); border: 1px solid var(--ink); padding: 8px 11px; font-family: var(--f-mono); font-size: 8px; font-weight: 700; letter-spacing: .07em; line-height: 1.35; text-align: center; transition: opacity .18s ease, transform .18s ease; }
+#toast.show { opacity: 1; transform: translate(-50%, 0); }
+#sheetHost { position: absolute; inset: 0; z-index: 90; pointer-events: none; }
+.p-modal-backdrop { position: absolute; inset: 0; background: rgba(4, 4, 3, .8); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); display: flex; align-items: flex-end; justify-content: center; padding: 12px; pointer-events: auto; animation: fadeIn .15s ease; }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+.p-sheet { width: 100%; background: var(--panel); border: 1px solid var(--line-2); padding: 14px 13px 13px; color: var(--bone); animation: sheetUp .22s cubic-bezier(.2, .8, .2, 1); }
+@keyframes sheetUp { from { transform: translateY(14px); opacity: .65; } to { transform: translateY(0); opacity: 1; } }
+.p-sheet-kicker { font-family: var(--f-mono); font-size: 7.5px; letter-spacing: .11em; color: var(--dim); margin-bottom: 5px; }
+.p-sheet-title { font-family: var(--f-display); font-size: 21px; font-weight: 800; letter-spacing: .005em; line-height: 1; text-transform: uppercase; color: var(--bone); margin-bottom: 7px; }
+.p-sheet-text { margin: 0 0 11px; font-size: 11px; line-height: 1.5; color: var(--bone-dim); }
+.p-sheet-actions { display: flex; gap: 7px; margin-top: 4px; }
+.p-sheet-actions .p-btn { flex: 1 1 0; min-height: 40px; font-size: 9px; }
+
+@media (max-width: 700px) {
+  .workspace { grid-template-columns: minmax(0, 1fr); }
+  .phone-col { width: 100%; max-width: 360px; margin: 0 auto; }
+  .sw-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 380px) {
+  .hero-title { font-size: 28px; }
+  .jump-label { display: none; }
+  .shelf-label { flex-basis: 52px; }
+}
+html, body { background: #0B0B09; }
+.page { padding: 24px 18px 30px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="hero">
+    <div class="hero-kicker"><span class="hero-dot"></span> CIPHERWALLET <span>/</span> VISUAL SYSTEM V1</div>
+    <h1 class="hero-title">OFFLINE CARD VAULT.<br><span>QUIETLY BRUTAL.</span></h1>
+    <p class="hero-sub">Final look &amp; interaction map for the <b>Kotlin + Jetpack Compose</b> build. Dark ink, bone-white type, hairline grids, compact stat chips, block bars and tight technical labels — the reference’s data-dense game UI, translated into a serious privacy tool.</p>
+    <div class="hero-meta">
+      <span>ANDROID TABLET / PHONE</span><span>NO CLOUD</span><span>NO INTERNET PERMISSION</span><span>INTERACTIVE PROTOTYPE ↓</span>
+    </div>
+  </header>
+
+  <div class="jumpbar" aria-label="Jump to screen">
+    <span class="jump-label">SCREENS</span>
+    <div class="jump-scroll">
+      <button type="button" class="jump-btn" data-jump="unlock"><b>01</b> UNLOCK</button>
+      <button type="button" class="jump-btn" data-jump="vault"><b>02</b> VAULT</button>
+      <button type="button" class="jump-btn" data-jump="detail"><b>03</b> DETAIL</button>
+      <button type="button" class="jump-btn" data-jump="add"><b>04</b> ADD ITEM</button>
+      <button type="button" class="jump-btn" data-jump="backup"><b>05</b> BACKUP</button>
+      <button type="button" class="jump-btn" data-jump="emergency"><b>06</b> EMERGENCY</button>
+      <button type="button" class="jump-btn" data-jump="settings"><b>07</b> SETTINGS</button>
+    </div>
+  </div>
+
+  <div class="workspace">
+    <div class="phone-col">
+      <div class="phone-shell">
+        <div class="phone-screen" id="phoneScreen">
+          <div class="statusbar" id="statusbar"></div>
+          <div id="screenHost"></div>
+          <div id="navHost"></div>
+          <div id="fabHost"></div>
+          <div id="toast" role="status" aria-live="polite"></div>
+          <div id="sheetHost"></div>
+        </div>
+        <div class="phone-foot">
+          <span>LIVE PROTOTYPE / TAP INSIDE</span>
+          <button type="button" id="resetDemo">RESET DEMO</button>
+        </div>
+      </div>
+    </div>
+
+    <aside class="side">
+      <section class="panel">
+        <div class="side-head"><span>SCREEN INSPECTOR</span><span>LIVE</span></div>
+        <div class="panel-body" id="inspector" aria-live="polite"></div>
+      </section>
+
+      <section class="panel">
+        <div class="side-head"><span>INTERACTION FLOW</span><span>COMPONENT MAP</span></div>
+        <div class="panel-body">
+          <div class="flow-wrap">
+            <div class="flow-row">
+              <button type="button" class="flow-node" data-jump="unlock">01 UNLOCK</button>
+              <span class="flow-arrow">→</span>
+              <button type="button" class="flow-node" data-jump="vault">02 VAULT / DASHBOARD</button>
+            </div>
+            <div class="flow-branch">
+              <span>PUSH →</span>
+              <button type="button" class="flow-node" data-jump="detail">03 ITEM DETAIL</button>
+              <button type="button" class="flow-node" data-jump="add">04 ITEM BUILDER</button>
+              <button type="button" class="flow-node" data-jump="backup">05 SECURITY CENTER</button>
+            </div>
+            <div class="flow-branch">
+              <span>TABS →</span>
+              <button type="button" class="flow-node" data-jump="emergency">06 EMERGENCY</button>
+              <button type="button" class="flow-node" data-jump="settings">07 SETTINGS</button>
+            </div>
+          </div>
+          <p class="side-note">Vault, Emergency and Settings share a persistent bottom bar. Detail, Add Item and Security Center push over the vault and return with the back arrow. The lock icon goes straight back to Unlock.</p>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="side-head"><span>DESIGN DNA</span><span>TOKENS</span></div>
+        <div class="panel-body">
+          <div class="sw-grid">
+            <div class="sw"><i style="background:#0B0B09"></i><b>INK</b><span>#0B0B09</span></div>
+            <div class="sw"><i style="background:#141411"></i><b>SURFACE</b><span>#141411</span></div>
+            <div class="sw"><i style="background:#2B2A24"></i><b>HAIRLINE</b><span>#2B2A24</span></div>
+            <div class="sw"><i style="background:#F2EFE5"></i><b>BONE</b><span>#F2EFE5</span></div>
+            <div class="sw"><i style="background:#989486"></i><b>MUTED</b><span>#989486</span></div>
+            <div class="sw"><i style="background:#646158"></i><b>DIM</b><span>#646158</span></div>
+            <div class="sw"><i style="background:#D6B58A"></i><b>SAND</b><span>#D6B58A</span></div>
+            <div class="sw"><i style="background:#E26856"></i><b>DANGER</b><span>#E26856</span></div>
+          </div>
+          <div class="type-stack">
+            <div class="type-row">
+              <span class="type-sample">Aa</span>
+              <span class="type-meta"><b>DISPLAY / BAHNSCHRIFT 800–900</b><br>Uppercase, tight leading, big numeric anchors.</span>
+            </div>
+            <div class="type-row">
+              <span class="type-sample sans">Aa</span>
+              <span class="type-meta"><b>BODY / SEGOE UI 10.5–12</b><br>1.45–1.55 leading, quiet bone-dim on ink.</span>
+            </div>
+            <div class="type-row">
+              <span class="type-sample mono">04</span>
+              <span class="type-meta"><b>MONO / CASCADIA 6.5–10</b><br>Tracked tags, chips, labels, card digits, amounts.</span>
+            </div>
+          </div>
+          <div class="shape-row">
+            <span class="shape-chip">0–6PX RADIUS</span>
+            <span class="shape-chip">1PX HAIRLINES</span>
+            <span class="shape-chip">SQUARE CONTROLS</span>
+            <span class="shape-chip">NO DROP SHADOWS IN UI</span>
+            <span class="shape-chip">SAND ACCENT &lt; 10%</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="side-head"><span>COMPONENT SHELF</span><span>STATES</span></div>
+        <div class="panel-body">
+          <div class="shelf-row">
+            <span class="shelf-label">ACTIONS</span>
+            <span class="s-demo s-btn-p">UNLOCK VAULT →</span>
+            <span class="s-demo s-btn-l">SECONDARY</span>
+            <span class="s-demo s-btn-d">WIPE</span>
+          </div>
+          <div class="shelf-row">
+            <span class="shelf-label">CHIPS</span>
+            <span class="s-demo s-chip on">ALL</span>
+            <span class="s-demo s-chip">CARDS</span>
+            <span class="s-demo s-chip sand">DUE TODAY</span>
+            <span class="s-demo s-chip danger">COMPROMISED</span>
+          </div>
+          <div class="shelf-row">
+            <span class="shelf-label">INPUTS</span>
+            <span class="s-demo s-input">ENCRYPTED AT REST</span>
+            <span class="s-demo s-sw"><i></i></span>
+          </div>
+          <div class="shelf-row">
+            <span class="shelf-label">PROGRESS</span>
+            <span class="s-blocks"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+          </div>
+        </div>
+      </section>
+    </aside>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   CipherWallet — interactive visual mockup (vanilla JS)
+   ============================================================ */
+const ICONS = {
+  lock: '<rect x="5" y="11" width="14" height="9"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  shield: '<path d="M12 3l7 3v5c0 4.4-2.9 7.4-7 10-4.1-2.6-7-5.6-7-10V6l7-3z"/><path d="M9 12l2 2 4-4"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  'chevron-left': '<path d="M15 5l-7 7 7 7"/>',
+  'chevron-right': '<path d="M9 5l7 7-7 7"/>',
+  'credit-card': '<rect x="3" y="5" width="18" height="14"/><path d="M3 10h18M7 15h4"/>',
+  note: '<path d="M6 3h9l3 3v15H6z"/><path d="M9 9h6M9 13h6M9 17h4"/>',
+  id: '<rect x="3" y="5" width="18" height="14"/><circle cx="8.5" cy="11" r="2"/><path d="M6 16c.8-1.4 4.2-1.4 5 0M14 10h4M14 14h4"/>',
+  scan: '<path d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4"/><circle cx="12" cy="12" r="2.5"/><path d="M12 7.5V9M12 15v1.5M7.5 12H9M15 12h1.5"/>',
+  copy: '<rect x="8" y="8" width="11" height="12"/><path d="M5 16V4h11"/>',
+  eye: '<path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="2.5"/>',
+  'eye-off': '<path d="M3 3l18 18M10.6 6.2A10 10 0 0 1 12 6c6 0 10 6 10 6a17 17 0 0 1-3.2 3.8M6.5 7.6A17 17 0 0 0 2 12s4 6 10 6c1.5 0 2.9-.4 4.2-1M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
+  check: '<path d="M4 12l5 5L20 6"/>',
+  sliders: '<path d="M4 7h6M14 7h6M4 17h10M18 17h2"/><rect x="10" y="4" width="4" height="6"/><rect x="14" y="14" width="4" height="6"/>',
+  alert: '<path d="M12 3L2 21h20L12 3z"/><path d="M12 9v6M12 18v.5"/>',
+  phone: '<path d="M6 3h4l2 5-2.5 1.5a12 12 0 0 0 5 5L16 12l5 2v4c0 1-1 2-2 2C11 20 4 13 4 5c0-1 1-2 2-2z"/>',
+  download: '<path d="M12 4v12M7 11l5 5 5-5M4 20h16"/>',
+  upload: '<path d="M12 20V8M7 13l5-5 5 5M4 4h16"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v6M14 11v6"/>',
+  clock: '<circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/>',
+  'wifi-off': '<path d="M3 3l18 18M8.5 15.5a5 5 0 0 1 7 0M5 12a10 10 0 0 1 4-2.4M2 8.5a15 15 0 0 1 5.5-3.2M12 19h.01M14 9.4A10 10 0 0 1 22 12M15.5 8.4a15 15 0 0 0-4-2.6"/>',
+  'arrow-right': '<path d="M4 12h15M13 6l6 6-6 6"/>',
+  refresh: '<path d="M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6"/>',
+  backspace: '<path d="M9 6h11v12H9L3 12z"/><path d="M12 9l5 6M17 9l-5 6"/>',
+  contactless: '<path d="M8.5 8.5a7 7 0 0 1 0 7M11.5 6a10 10 0 0 1 0 12M14.5 4a13 13 0 0 1 0 16"/>',
+  dot: '<circle cx="12" cy="12" r="3" fill="currentColor" stroke="none"/>'
+};
+
+function ic(name, size = 16, extra = '') {
+  return `<svg class="ic ${extra}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">${ICONS[name] || ''}</svg>`;
+}
+
+const F = {
+  pad: (n) => String(n).padStart(2, '0'),
+  money: (n) => '$' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+  esc: (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])),
+  last4: (num) => String(num || '').replace(/\s/g, '').slice(-4).padStart(4, '0'),
+  fmtNum: (num) => {
+    const d = String(num || '').replace(/\s/g, '');
+    return d.replace(/(.{4})/g, '$1 ').trim();
+  }
+};
+
+function today() {
+  const d = new Date();
+  return `${d.getFullYear()}-${F.pad(d.getMonth() + 1)}-${F.pad(d.getDate())}`;
+}
+
+function newDraft(cat = 'CARD') {
+  const presets = {
+    CARD: [
+      { label: 'Card Number', value: '', type: 'SECRET' },
+      { label: 'Card Holder', value: '', type: 'TEXT' },
+      { label: 'Expiry', value: '', type: 'TEXT' }
+    ],
+    NOTE: [{ label: 'Note', value: '', type: 'MULTILINE' }],
+    ID: [
+      { label: 'ID Number', value: '', type: 'SECRET' },
+      { label: 'Expiry', value: '', type: 'TEXT' }
+    ]
+  };
+  return {
+    category: cat,
+    title: '',
+    billing: false,
+    billDay: '',
+    dueDay: '',
+    fields: JSON.parse(JSON.stringify(presets[cat] || presets.CARD))
+  };
+}
+
+const INITIAL = {
+  screen: 'unlock',
+  pin: '',
+  biometricEnabled: true,
+  autoLock: '30S',
+  selectedId: 'amex',
+  flipped: false,
+  detailRevealNumber: false,
+  detailRevealCvv: false,
+  detailRevealPin: false,
+  detailFieldReveal: {},
+  filter: 'ALL',
+  compromised: {},
+  backupPassword: '',
+  backupShow: false,
+  lastExport: null,
+  backTo: 'vault',
+  addError: false,
+  modal: null,
+  draft: newDraft('CARD'),
+  items: [
+    {
+      id: 'amex', type: 'card', category: 'CARD', title: 'Amex Platinum Elite',
+      network: 'AMEX', number: '378282246310005', holder: 'ALEX STERLING', expiry: '09/28', cvv: '123', pin: '4582',
+      bank: 'Apex Global Bank', phone: '+1 800 555 0142', theme: 'platinum',
+      billDay: '12', dueDay: '05', amount: 450, urgency: 'DUE TODAY', progress: 86, windowLabel: 'DAY 5 / 7',
+      paid: false, primary: true,
+      notes: 'Emergency backup card. Primary limit $50,000. Verified for international travel.',
+      address: '1234 Silver Oak Parkway, Suite 500\nSan Francisco, CA 94103'
+    },
+    {
+      id: 'visa', type: 'card', category: 'CARD', title: 'Visa Infinite Silver',
+      network: 'VISA', number: '4491223455678842', holder: 'ALEX STERLING', expiry: '09/26', cvv: '884', pin: '7710',
+      bank: 'Heritage Trust', phone: '+1 800 555 0188', theme: 'matte',
+      billDay: '18', dueDay: '14', amount: 1200, urgency: 'IN 2 DAYS', progress: 42, windowLabel: 'DAY 2 / 7',
+      paid: false, primary: false,
+      notes: 'Daily spend card. Statement closes on the 18th.',
+      address: '1234 Silver Oak Parkway, Suite 500\nSan Francisco, CA 94103'
+    },
+    {
+      id: 'mc', type: 'card', category: 'CARD', title: 'Reserve Infinite Mastercard',
+      network: 'MASTERCARD', number: '5520992012349920', holder: 'ALEX STERLING', expiry: '03/27', cvv: '789', pin: '2044',
+      bank: 'Skyline Credits', phone: '+1 800 555 0173', theme: 'deep',
+      billDay: '', dueDay: '', amount: 0, urgency: '', progress: 0, windowLabel: '',
+      paid: false, primary: false,
+      notes: 'Travel card. No foreign transaction fee.',
+      address: '—'
+    },
+    {
+      id: 'note1', type: 'record', category: 'NOTE', title: 'Home Safe Code',
+      fields: [
+        { label: 'Code', value: '48-19-27', type: 'SECRET' },
+        { label: 'Location', value: 'Study closet, top shelf', type: 'TEXT' }
+      ],
+      notes: 'Rotate every 6 months. Backup key with family lawyer.',
+      updated: '2D AGO'
+    },
+    {
+      id: 'id1', type: 'record', category: 'ID', title: 'Passport — Canada',
+      fields: [
+        { label: 'Passport No.', value: 'CA-4829-1102', type: 'SECRET' },
+        { label: 'Expiry', value: '2031-04-18', type: 'TEXT' },
+        { label: 'Full Name', value: 'Alexander J. Sterling', type: 'TEXT' }
+      ],
+      notes: 'Renewal window opens 2029. Photos are in the encrypted backup.',
+      updated: '1W AGO'
+    }
+  ]
+};
+
+let state = JSON.parse(JSON.stringify(INITIAL));
+let lastRenderedScreen = null;
+
+function resetDraft() {
+  state.draft = newDraft('CARD');
+}
+
+function getSelected() {
+  return state.items.find((it) => it.id === state.selectedId) || state.items[0] || null;
+}
+
+function strengthInfo(pass) {
+  const p = pass || '';
+  let score = p.length * 5;
+  if (/[A-Z]/.test(p)) score += 10;
+  if (/[0-9]/.test(p)) score += 10;
+  if (/[^A-Za-z0-9]/.test(p)) score += 15;
+  score = Math.min(score, 100);
+  return { score, label: score < 40 ? 'WEAK' : score < 80 ? 'GOOD' : 'STRONG' };
+}
+
+function themeKicker(theme) {
+  return theme === 'platinum' ? 'PREMIUM PLATINUM' : theme === 'matte' ? 'INFINITE PRIVILEGE' : 'WORLD ELITE';
+}
+
+/* ============================================================
+   Screen renderers
+   ============================================================ */
+
+function headerTopline(opts = {}) {
+  if (opts.back) {
+    const backAction = opts.backAction || 'go-vault';
+    return `<div class="p-topline p-topline-b">
+      <button type="button" class="p-iconbtn" data-action="${backAction}" aria-label="Back">${ic('chevron-left', 17)}</button>
+      <div class="p-title-mid"><span>${opts.title || ''}</span>${opts.tag ? `<span class="p-tag p-tag-line">${opts.tag}</span>` : ''}</div>
+      ${opts.right || '<span class="p-topspacer"></span>'}
+    </div>`;
+  }
+  return `<div class="p-topline">
+    <div class="p-brand"><span class="p-brand-mark">C</span><span>CIPHERWALLET</span></div>
+    ${opts.right || ''}
+  </div>`;
+}
+
+function renderUnlock() {
+  const cells = Array.from({ length: 6 }, (_, i) => `<i class="p-pin-cell ${i < state.pin.length ? 'on' : ''}"></i>`).join('');
+  const keys = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+  return `<div class="p-screen p-unlock">
+    ${headerTopline({ right: `<span class="p-tag p-tag-line">${ic('wifi-off', 11)} OFFLINE</span>` })}
+    <div class="p-unlock-hero">
+      <div class="p-lock-tile">${ic('lock', 23)}</div>
+      <div class="p-micro">LOCAL VAULT / NO CLOUD</div>
+      <div class="p-display p-display-xl">UNLOCK<br>VAULT</div>
+      <p class="p-unlock-copy">ENTER PIN OR USE BIOMETRICS.<br>NOTHING LEAVES THIS DEVICE.</p>
+    </div>
+    <div class="p-pin-zone">
+      <div class="p-pinrow">${cells}</div>
+      <div class="p-pin-meta"><span>${state.pin.length} / 6 DIGITS</span><span>${state.biometricEnabled ? 'BIOMETRIC READY' : 'BIOMETRIC OFF'}</span></div>
+    </div>
+    <div class="p-keypad">
+      ${keys.map((n) => `<button type="button" class="p-key" data-action="pin-digit" data-val="${n}">${n}</button>`).join('')}
+      <button type="button" class="p-key p-key-bio ${state.biometricEnabled ? '' : 'is-off'}" data-action="biometric">${ic('scan', 18)}<span>BIO</span></button>
+      <button type="button" class="p-key" data-action="pin-digit" data-val="0">0</button>
+      <button type="button" class="p-key p-key-del" data-action="pin-back" aria-label="Delete digit">${ic('backspace', 18)}</button>
+    </div>
+    <button type="button" class="p-btn p-btn-primary p-unlock-btn" data-action="unlock" ${state.pin.length < 4 ? 'disabled' : ''}>UNLOCK VAULT ${ic('arrow-right', 14)}</button>
+    <div class="p-secure-note">${ic('shield', 11)} <span>NO INTERNET PERMISSION · SCREEN CAPTURE BLOCKED</span></div>
+  </div>`;
+}
+
+function vaultRow(item) {
+  const isCard = item.type === 'card';
+  const tags = [];
+  if (isCard) {
+    tags.push(`<span class="p-tag p-tag-line">CARD</span>`);
+    if (state.compromised[item.id]) tags.push(`<span class="p-tag p-tag-danger">COMPROMISED</span>`);
+    else if (item.paid) tags.push(`<span class="p-tag p-tag-ok">PAID</span>`);
+    else if (item.dueDay) tags.push(`<span class="p-tag p-tag-sand">DUE ${F.esc(item.dueDay)}</span>`);
+  } else {
+    tags.push(`<span class="p-tag p-tag-line">${F.esc(item.category)}</span>`);
+    tags.push(`<span class="p-tag">ENCRYPTED</span>`);
+  }
+  const thumb = isCard
+    ? `<span class="p-thumb theme-${item.theme}"><span>${F.esc(item.network)}</span></span>`
+    : `<span class="p-thumb-record">${ic(item.category === 'ID' ? 'id' : 'note', 17)}</span>`;
+  const sub = isCard
+    ? `${F.esc(item.bank)} · •••• ${F.last4(item.number)}`
+    : `${item.fields.length} FIELD${item.fields.length === 1 ? '' : 'S'} · ${F.esc(item.updated || 'JUST NOW')}`;
+  return `<button type="button" class="p-item" data-action="open-detail" data-id="${item.id}">
+    ${thumb}
+    <span class="p-item-main">
+      <span class="p-item-title">${F.esc(item.title)}</span>
+      <span class="p-item-sub">${sub}</span>
+      <span class="p-tags">${tags.join('')}</span>
+    </span>
+    ${ic('chevron-right', 13)}
+  </button>`;
+}
+
+function renderVault() {
+  const cards = state.items.filter((it) => it.type === 'card');
+  const records = state.items.filter((it) => it.type === 'record');
+  const dues = cards.filter((it) => it.dueDay && !it.paid);
+  const filter = state.filter;
+  const visible = state.items.filter((it) => filter === 'ALL' || (filter === 'CARDS' ? it.type === 'card' : it.type === 'record'));
+  const dueHTML = dues.length
+    ? dues.map((it) => {
+        const pct = Math.max(8, Math.min(100, Number(it.progress) || 35));
+        const small = !it.amount;
+        return `<button type="button" class="p-due ${it.urgency === 'DUE TODAY' ? 'is-urgent' : ''}" data-action="open-detail" data-id="${it.id}">
+          <span class="p-due-top"><span class="p-tag ${it.urgency === 'DUE TODAY' ? 'p-tag-bone' : 'p-tag-line'}">${F.esc(it.urgency || 'UPCOMING')}</span>${ic('clock', 12)}</span>
+          <span class="p-due-name">${F.esc(it.title)}</span>
+          <span class="p-due-amt ${small ? 'is-small' : ''}">${small ? 'DUE DAY ' + F.esc(it.dueDay) : F.money(it.amount)}</span>
+          <span class="p-progress"><i style="width:${pct}%"></i></span>
+          <span class="p-due-foot"><span>BILL DAY ${F.esc(it.billDay || '—')} · ${F.esc(it.windowLabel || 'CYCLE')}</span>${ic('chevron-right', 11)}</span>
+        </button>`;
+      }).join('')
+    : `<div class="p-empty-line">ALL CLEAR — NO DUES IN THE NEXT 7 DAYS</div>`;
+  let listHTML;
+  if (!state.items.length) {
+    listHTML = `<div class="p-empty-state">
+      <b>Vault is empty</b>
+      <p>No local items stored yet. Add your first card or secure note — it stays encrypted on this device.</p>
+      <button type="button" class="p-btn p-btn-primary" data-action="open-add">${ic('plus', 12)} ADD FIRST ITEM</button>
+    </div>`;
+  } else if (!visible.length) {
+    listHTML = `<div class="p-empty-state">
+      <b>Nothing here</b>
+      <p>No items match this filter.</p>
+      <button type="button" class="p-btn p-btn-line" data-action="filter" data-filter="ALL">SHOW ALL ITEMS</button>
+    </div>`;
+  } else {
+    listHTML = `<div class="p-vault-list">${visible.map(vaultRow).join('')}</div>`;
+  }
+  return `<div class="p-screen p-vault">
+    ${headerTopline({
+      right: `<div class="p-topbtns">
+        <button type="button" class="p-iconbtn" data-action="open-backup" aria-label="Security center" title="Security center">${ic('download', 14)}</button>
+        <button type="button" class="p-iconbtn" data-action="lock-now" aria-label="Lock vault" title="Lock vault">${ic('lock', 14)}</button>
+      </div>`
+    })}
+    <div class="p-hero-row">
+      <div>
+        <div class="p-micro">SECURE LOCAL VAULT / ANDROID</div>
+        <div class="p-display">VAULT <span class="p-display-count">/ ${F.pad(state.items.length)}</span></div>
+      </div>
+      <div class="p-seal">
+        ${ic('shield', 17)}
+        <div><b>AES-256</b><span>SQLCIPHER</span></div>
+      </div>
+    </div>
+    <div class="p-integrity">
+      <div class="p-integrity-top"><span>SECURITY INTEGRITY</span><span>12/12 · LOCK ${F.esc(state.autoLock)}</span></div>
+      <div class="p-blocks">${Array.from({ length: 12 }, () => '<i class="on"></i>').join('')}</div>
+    </div>
+    <div class="p-stats">
+      <div class="p-stat"><span>CARDS</span><b>${F.pad(cards.length)}</b></div>
+      <div class="p-stat"><span>RECORDS</span><b>${F.pad(records.length)}</b></div>
+      <div class="p-stat"><span>DUE</span><b class="${dues.length ? 'is-sand' : ''}">${F.pad(dues.length)}</b></div>
+      <div class="p-stat"><span>SHIELD</span><b>ON</b></div>
+    </div>
+    <div class="p-section-head">
+      <span class="p-section-label">UPCOMING DUES</span>
+      <span class="p-micro">7 DAY WINDOW</span>
+    </div>
+    <div class="p-due-row">${dueHTML}</div>
+    <div class="p-section-head">
+      <span class="p-section-label">YOUR VAULT</span>
+      <span class="p-micro">${F.pad(visible.length)} SHOWN</span>
+    </div>
+    <div class="p-chiprow" style="margin-bottom:9px">
+      ${[['ALL', 'ALL'], ['CARDS', 'CARDS'], ['RECORDS', 'RECORDS']].map(([key, label]) => `<button type="button" class="p-chip ${filter === key ? 'on' : ''}" data-action="filter" data-filter="${key}">${label}</button>`).join('')}
+    </div>
+    ${listHTML}
+  </div>`;
+}
+
+function infoRow(icon, label, value, actions = '') {
+  return `<div class="p-info-row">
+    <span class="p-info-ic">${ic(icon, 14)}</span>
+    <span class="p-info-main">
+      <span class="p-info-lab">${label}</span>
+      <span class="p-info-val">${value}</span>
+    </span>
+    ${actions ? `<span class="p-mini-actions">${actions}</span>` : ''}
+  </div>`;
+}
+
+function renderDetail() {
+  const it = getSelected();
+  if (!it) return renderVault();
+  if (it.type === 'card') {
+    const revealNum = state.detailRevealNumber;
+    const numValue = revealNum ? F.fmtNum(it.number) : `•••• •••• •••• ${F.last4(it.number)}`;
+    const cvvValue = state.detailRevealCvv ? F.esc(it.cvv) : '•••';
+    const pinValue = state.detailRevealPin ? F.esc(it.pin) : '••••';
+    const dueChip = it.paid
+      ? `<span class="p-tag p-tag-ok">${ic('check', 10)} PAID</span>`
+      : it.dueDay
+        ? `<span class="p-tag p-tag-sand">${F.esc(it.urgency || 'UPCOMING')}</span>`
+        : `<span class="p-tag p-tag-line">NO CYCLE</span>`;
+    const dueMeta = it.dueDay
+      ? `<div class="p-micro">BILLING CYCLE</div><b>DUE DAY ${F.esc(it.dueDay)}${it.billDay ? ` · BILL DAY ${F.esc(it.billDay)}` : ''}</b>`
+      : `<div class="p-micro">BILLING CYCLE</div><b>NOT TRACKED FOR THIS CARD</b>`;
+    const primaryBtn = it.dueDay
+      ? (it.paid
+          ? `<button type="button" class="p-btn p-btn-primary" disabled>${ic('check', 13)} PAID IN FULL</button>`
+          : `<button type="button" class="p-btn p-btn-primary" data-action="mark-paid" data-id="${it.id}">${ic('check', 13)} MARK AS PAID</button>`)
+      : `<button type="button" class="p-btn p-btn-primary" data-action="copy-number" data-id="${it.id}">${ic('copy', 13)} COPY CARD NUMBER</button>`;
+    const copyBtn = it.dueDay
+      ? `<button type="button" class="p-btn p-btn-line" data-action="copy-number" data-id="${it.id}">${ic('copy', 13)} COPY NUMBER</button>`
+      : '';
+    return `<div class="p-screen p-detail">
+      ${headerTopline({ back: true, title: 'ITEM DETAIL', tag: 'CARD' })}
+      <div class="p-detail-body">
+        <div class="p-card-stage">
+          <div class="flip-card ${state.flipped ? 'flipped' : ''}">
+            <div class="flip-inner">
+              <div class="cc-face cc-front theme-${it.theme}">
+                <div class="cc-top">
+                  <div class="cc-topleft">
+                    <span class="cc-kicker">${themeKicker(it.theme)}</span>
+                    <span class="cc-contactless">${ic('contactless', 17)}</span>
+                  </div>
+                  <div class="cc-network">${F.esc(it.network)}</div>
+                </div>
+                <div class="cc-mid"><div class="cc-chip"><i></i></div></div>
+                <div class="cc-bottom">
+                  <div class="cc-holder-lab">CARD HOLDER</div>
+                  <div class="cc-holder">${F.esc(it.holder)}</div>
+                  <div class="cc-numrow">
+                    <span class="cc-number">•••• •••• •••• ${F.last4(it.number)}</span>
+                    <span class="cc-exp">${F.esc(it.expiry)}</span>
+                  </div>
+                </div>
+              </div>
+              <div class="cc-face cc-back theme-${it.theme}">
+                <div class="cc-magstripe"></div>
+                <div class="cc-back-body">
+                  <div class="cc-sign"><span>SIGNATURE</span></div>
+                  <button type="button" class="cvv-hold" data-cvv="${F.esc(it.cvv)}" aria-label="Hold to reveal CVV"><span class="cvv-val">***</span></button>
+                  <div class="cc-back-hint">HOLD CVV TO REVEAL</div>
+                  <div class="cc-back-foot"><span>${F.esc(it.bank)}</span><span>${F.esc(it.phone)}</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="p-hintrow"><span>${ic('refresh', 11)} TAP CARD TO FLIP</span><span>HOLD CVV ON BACK</span></div>
+        <div class="p-duebanner">
+          <div>${dueMeta}</div>
+          ${dueChip}
+        </div>
+        <div class="p-section-label" style="margin-bottom:7px">CARD INFORMATION</div>
+        <div class="p-info-box">
+          ${infoRow('credit-card', 'CARD NUMBER', numValue, `
+            <button type="button" class="p-mini-icon" data-action="toggle-number" aria-label="Reveal number" title="Reveal / hide">${ic(revealNum ? 'eye-off' : 'eye', 13)}</button>
+            <button type="button" class="p-mini-icon" data-action="copy-number" data-id="${it.id}" aria-label="Copy number" title="Copy number">${ic('copy', 13)}</button>`)}
+          ${infoRow('id', 'CARD HOLDER', F.esc(it.holder.toUpperCase()))}
+          ${infoRow('clock', 'EXPIRES', F.esc(it.expiry))}
+          ${infoRow('lock', 'CVV', cvvValue, `<button type="button" class="p-mini-icon" data-action="toggle-cvv" aria-label="Reveal CVV" title="Reveal / hide">${ic(state.detailRevealCvv ? 'eye-off' : 'eye', 13)}</button>`)}
+          ${infoRow('key', 'ATM PIN', pinValue, `<button type="button" class="p-mini-icon" data-action="toggle-pin" aria-label="Reveal ATM PIN" title="Reveal / hide">${ic(state.detailRevealPin ? 'eye-off' : 'eye', 13)}</button>`)}
+        </div>
+        <div class="p-section-label" style="margin-bottom:7px">SECURE NOTES</div>
+        <div class="p-notes">
+          <div class="p-micro">BILLING ADDRESS</div>
+          <p>${F.esc(it.address).replace(/\n/g, '<br>')}</p>
+          <div class="p-rule"></div>
+          <div class="p-micro">ADDITIONAL INFO</div>
+          <p>${F.esc(it.notes)}</p>
+        </div>
+        <div class="p-actioncol">
+          ${primaryBtn}
+          ${copyBtn}
+        </div>
+        <button type="button" class="p-textbtn p-danger" data-action="delete-item" data-id="${it.id}">${ic('trash', 12)} DELETE ITEM</button>
+      </div>
+    </div>`;
+  }
+  /* record detail */
+  const fieldRows = it.fields.map((f, idx) => {
+    const shown = f.type === 'SECRET' && !state.detailFieldReveal[idx] ? '••••••••' : F.esc(f.value || '—');
+    const actions = [
+      f.type === 'SECRET' ? `<button type="button" class="p-mini-icon" data-action="toggle-field" data-index="${idx}" aria-label="Reveal field" title="Reveal / hide">${ic(state.detailFieldReveal[idx] ? 'eye-off' : 'eye', 13)}</button>` : '',
+      `<button type="button" class="p-mini-icon" data-action="copy-field" data-index="${idx}" aria-label="Copy field" title="Copy">${ic('copy', 13)}</button>`
+    ].join('');
+    return infoRow(f.type === 'MULTILINE' ? 'note' : 'lock', F.esc(f.label.toUpperCase() || 'FIELD'), shown, actions);
+  }).join('');
+  return `<div class="p-screen p-detail">
+    ${headerTopline({ back: true, title: 'ITEM DETAIL', tag: F.esc(it.category) })}
+    <div class="p-detail-body">
+      <div class="p-record-hero">
+        <div class="p-micro">${ic(it.category === 'ID' ? 'id' : 'note', 11)} SECURE RECORD / ${F.esc(it.category)}</div>
+        <div class="p-display p-display-md">${F.esc(it.title)}</div>
+        <div class="p-tags"><span class="p-tag p-tag-line">${ic('lock', 10)} ENCRYPTED AT REST</span><span class="p-tag p-tag-line">${F.esc(it.updated || 'JUST NOW')}</span></div>
+      </div>
+      <div class="p-section-label" style="margin-bottom:7px">FIELDS</div>
+      <div class="p-info-box">${fieldRows}</div>
+      <div class="p-section-label" style="margin-bottom:7px">SECURE NOTES</div>
+      <div class="p-notes"><div class="p-micro">ADDITIONAL INFO</div><p>${F.esc(it.notes)}</p></div>
+      <div class="p-actioncol">
+        <button type="button" class="p-btn p-btn-line" data-action="go-vault">${ic('chevron-left', 13)} BACK TO VAULT</button>
+      </div>
+      <button type="button" class="p-textbtn p-danger" data-action="delete-item" data-id="${it.id}">${ic('trash', 12)} DELETE ITEM</button>
+    </div>
+  </div>`;
+}
+
+function renderAdd() {
+  const d = state.draft;
+  const fieldCards = d.fields.map((f, i) => {
+    const chipLabel = f.type === 'MULTILINE' ? 'NOTE' : f.type;
+    const lab = f.type === 'MULTILINE' ? 'VALUE' : 'VALUE · ENCRYPTED AT REST';
+    return `<div class="p-fieldcard">
+      <div class="p-fieldcard-top">
+        <span class="p-tag p-tag-sand">${chipLabel}</span>
+        <button type="button" class="p-iconbtn p-iconbtn-s" data-action="remove-field" data-index="${i}" aria-label="Remove field">${ic('x', 12)}</button>
+      </div>
+      <label class="p-field">
+        <span class="p-field-lab">LABEL</span>
+        <input data-bind="draft.fields.${i}.label" value="${F.esc(f.label)}" placeholder="e.g. Card Number" autocomplete="off">
+      </label>
+      <label class="p-field">
+        <span class="p-field-lab">${lab}</span>
+        <input data-bind="draft.fields.${i}.value" value="${F.esc(f.value)}" placeholder="${f.type === 'SECRET' ? '••••••••' : 'Type a value'}" autocomplete="off">
+      </label>
+    </div>`;
+  }).join('');
+  return `<div class="p-screen p-add">
+    ${headerTopline({ back: true, title: 'NEW VAULT ITEM', tag: 'UNSAVED' })}
+    <div class="p-section-label" style="margin-bottom:7px">IDENTITY</div>
+    <label class="p-field">
+      <span class="p-field-lab">ITEM TITLE</span>
+      <input id="draftTitle" data-bind="draft.title" class="${state.addError ? 'invalid' : ''}" value="${F.esc(d.title)}" placeholder="e.g. Amex Platinum" autocomplete="off">
+    </label>
+    ${state.addError ? '<div class="p-err">TITLE IS REQUIRED</div>' : ''}
+    <div class="p-chiprow" style="margin-bottom:11px">
+      ${[['CARD', 'CARD', 'credit-card'], ['NOTE', 'NOTE', 'note'], ['ID', 'ID', 'id']].map(([cat, label, icon]) => `<button type="button" class="p-chip ${d.category === cat ? 'on' : ''}" data-action="set-category" data-cat="${cat}">${ic(icon, 11)} ${label}</button>`).join('')}
+    </div>
+    ${d.category === 'CARD' ? `<div class="p-billing">
+      <div class="p-toggle-row">
+        <div><div class="p-field-lab" style="margin:0;color:var(--bone-dim)">TRACK BILLING CYCLE</div><div class="p-micro" style="margin-top:3px">SHOWS IN UPCOMING DUES</div></div>
+        <button type="button" class="p-switch ${d.billing ? 'on' : ''}" data-action="toggle-billing" role="switch" aria-checked="${d.billing ? 'true' : 'false'}" aria-label="Track billing cycle"><i></i></button>
+      </div>
+      ${d.billing ? `<div class="p-two">
+        <label class="p-field"><span class="p-field-lab">BILL DAY (1–31)</span><input inputmode="numeric" maxlength="2" data-bind="draft.billDay" value="${F.esc(d.billDay)}" placeholder="12" autocomplete="off"></label>
+        <label class="p-field"><span class="p-field-lab">DUE DAY (1–31)</span><input inputmode="numeric" maxlength="2" data-bind="draft.dueDay" value="${F.esc(d.dueDay)}" placeholder="05" autocomplete="off"></label>
+      </div>` : ''}
+    </div>` : ''}
+    <div class="p-section-head" style="margin-top:3px">
+      <span class="p-section-label">DATA FIELDS</span>
+      <span class="p-micro">${F.pad(d.fields.length)} FIELDS</span>
+    </div>
+    ${fieldCards}
+    <div class="p-addrow">
+      <button type="button" class="p-btn p-btn-line p-btn-sm" data-action="add-field" data-type="TEXT">+ TEXT</button>
+      <button type="button" class="p-btn p-btn-line p-btn-sm" data-action="add-field" data-type="SECRET">+ SECRET</button>
+      <button type="button" class="p-btn p-btn-line p-btn-sm" data-action="add-field" data-type="MULTILINE">+ NOTE</button>
+    </div>
+    <div class="p-stickyfoot">
+      <button type="button" class="p-btn p-btn-primary" data-action="save-item">${ic('lock', 13)} ENCRYPT &amp; SAVE TO VAULT</button>
+    </div>
+  </div>`;
+}
+
+function strengthUI(pass) {
+  const info = strengthInfo(pass);
+  return `<div class="p-strength">
+    <div class="p-strength-top"><span>STRENGTH: <b id="strengthLabel">${info.label}</b></span><span id="strengthPct">${info.score}%</span></div>
+    <div class="p-strength-bar"><i id="strengthFill" class="${info.score >= 80 ? 'is-strong' : info.score >= 40 ? 'is-good' : ''}" style="width:${info.score}%"></i></div>
+    <div class="p-strength-hint">Use 12+ chars with numbers and symbols. The password cannot be recovered.</div>
+  </div>`;
+}
+
+function renderBackup() {
+  const last = state.lastExport;
+  const receipt = last
+    ? `<div class="p-export-receipt">
+        <div class="p-micro">LAST EXPORT / ${F.esc(last)}</div>
+        <div class="p-receipt-file">cipherwallet-${today()}.cwv</div>
+        <div class="p-tags"><span class="p-tag p-tag-sand">AES-256-GCM</span><span class="p-tag p-tag-line">PBKDF2</span><span class="p-tag p-tag-line">2.4 KB</span><span class="p-tag p-tag-ok">VERIFIED</span></div>
+      </div>`
+    : '';
+  return `<div class="p-screen p-backup">
+    ${headerTopline({ back: true, title: 'SECURITY CENTER', backAction: 'go-back', tag: 'LOCAL' })}
+    <div class="p-backup-hero">
+      <div class="p-lock-tile">${ic('download', 21)}</div>
+      <div class="p-display p-display-md">BACKUP<br>&amp; RECOVERY</div>
+      <p class="p-muted p-small">User-initiated, password-encrypted export written through Android’s file picker. No server, no cloud copy, no account.</p>
+    </div>
+    <div class="p-actioncol-tight">
+      <button type="button" class="p-actioncard" data-action="export-backup">
+        <span class="p-ac-ic">${ic('download', 15)}</span>
+        <span class="p-ac-main"><b>ENCRYPTED LOCAL EXPORT</b><small>Save a .cwv file to this device</small></span>
+        ${ic('arrow-right', 13)}
+      </button>
+      <button type="button" class="p-actioncard" data-action="import-backup">
+        <span class="p-ac-ic">${ic('upload', 15)}</span>
+        <span class="p-ac-main"><b>RESTORE FROM BACKUP</b><small>Verify password &amp; import a .cwv file</small></span>
+        ${ic('arrow-right', 13)}
+      </button>
+    </div>
+    ${receipt}
+    <div class="p-section-label" style="margin:14px 0 7px">BACKUP PASSWORD</div>
+    <div class="p-pass-wrap">
+      <input class="p-input" id="backupPass" data-bind="backupPassword" type="${state.backupShow ? 'text' : 'password'}" value="${F.esc(state.backupPassword)}" placeholder="Enter strong password" autocomplete="off" spellcheck="false">
+      <button type="button" class="p-pass-eye" data-action="toggle-backup-eye" aria-label="Toggle password visibility">${ic(state.backupShow ? 'eye-off' : 'eye', 15)}</button>
+    </div>
+    ${strengthUI(state.backupPassword)}
+    <button type="button" class="p-btn p-btn-primary" data-action="export-backup" style="margin-top:14px">${ic('lock', 13)} GENERATE ENCRYPTED BACKUP</button>
+    <div class="p-secure-note" style="margin-top:12px">${ic('shield', 11)} <span>VERSIONED JSON · PBKDF2 + AES-GCM · PORTABLE TO IOS</span></div>
+  </div>`;
+}
+
+function renderEmergency() {
+  const cards = state.items.filter((it) => it.type === 'card');
+  const list = cards.length
+    ? cards.map((c) => {
+        const lost = !!state.compromised[c.id];
+        return `<div class="p-em-card ${lost ? 'is-lost' : ''}">
+          <div class="p-em-top">
+            <div class="p-em-info">
+              <span class="p-thumb p-thumb-s theme-${c.theme}"><span>${F.esc(c.network)}</span></span>
+              <span class="p-item-main">
+                <span class="p-item-title">${F.esc(c.title)}</span>
+                <span class="p-item-sub">${F.esc(c.bank)} · •••• ${F.last4(c.number)}</span>
+              </span>
+            </div>
+            <span class="p-tags">
+              ${c.primary ? '<span class="p-tag p-tag-bone">PRIMARY</span>' : ''}
+              ${lost ? '<span class="p-tag p-tag-danger">COMPROMISED</span>' : ''}
+            </span>
+          </div>
+          <div class="p-em-actions">
+            <button type="button" class="p-btn p-btn-sm ${lost ? 'p-btn-line' : 'p-btn-primary'}" data-action="mark-lost" data-id="${c.id}">${lost ? 'RESTORE CARD' : 'MARK AS LOST'}</button>
+            <button type="button" class="p-btn p-btn-sm p-btn-line" data-action="call-support" data-id="${c.id}">${ic('phone', 11)} CALL SUPPORT</button>
+          </div>
+        </div>`;
+      }).join('')
+    : `<div class="p-empty-state"><b>No cards on file</b><p>Add a card to your vault and it will appear here with its emergency support line.</p><button type="button" class="p-btn p-btn-line" data-action="open-add">ADD A CARD</button></div>`;
+  return `<div class="p-screen p-emergency">
+    <div class="p-topline">
+      <div><div class="p-micro">SECURITY PROTOCOL ACTIVE</div><div class="p-display p-display-sm">CRISIS<br>MODE</div></div>
+      <div class="p-alert-tile">${ic('alert', 17)}</div>
+    </div>
+    <div class="p-banner">
+      <div class="p-banner-ic">${ic('alert', 15)}</div>
+      <div>
+        <div class="p-banner-title">LOST A CARD?</div>
+        <p>Flag it locally as compromised, then call your bank’s emergency line. Freezing the card itself is done with the bank — we never pretend to do it for you.</p>
+      </div>
+    </div>
+    <div class="p-section-head"><span class="p-section-label">ACTIVE CARDS</span><span class="p-micro">${F.pad(cards.length)} ON FILE</span></div>
+    ${list}
+    <button type="button" class="p-fraud-link" data-action="fraud-call">${ic('phone', 11)} CONTACT FRAUD DEPARTMENT ${ic('arrow-right', 12)}</button>
+    <div class="p-em-note">${ic('shield', 10)} <span>NUMBERS STORED LOCALLY · DIALER ONLY · NO NETWORK CALLS FROM THE APP</span></div>
+  </div>`;
+}
+
+function renderSettings() {
+  return `<div class="p-screen p-settings">
+    <div class="p-topline">
+      <div class="p-display p-display-sm">SETTINGS</div>
+      <span class="p-tag p-tag-line">V1.0.0</span>
+    </div>
+    <div class="p-vault-card">
+      <div class="p-vault-card-top">
+        <div class="p-lock-tile p-lock-tile-s">${ic('shield', 17)}</div>
+        <div>
+          <div class="p-micro">VAULT STATUS</div>
+          <div class="p-vc-title">SECURED / LOCAL</div>
+        </div>
+        <span class="p-statusdot">${ic('check', 11)}</span>
+      </div>
+      <div class="p-vc-grid">
+        <div><span>ENCRYPTION</span><b>AES-256-GCM</b></div>
+        <div><span>DATABASE</span><b>SQLCIPHER</b></div>
+        <div><span>NETWORK</span><b>NONE</b></div>
+        <div><span>AUTO-LOCK</span><b>${F.esc(state.autoLock)}</b></div>
+      </div>
+    </div>
+    <div class="p-set-row">
+      <div class="p-set-info">
+        <div class="p-set-title">BIOMETRIC UNLOCK</div>
+        <div class="p-set-sub">Keystore-bound key · strong biometrics</div>
+      </div>
+      <button type="button" class="p-switch ${state.biometricEnabled ? 'on' : ''}" data-action="toggle-biometric" role="switch" aria-checked="${state.biometricEnabled ? 'true' : 'false'}" aria-label="Toggle biometric unlock"><i></i></button>
+    </div>
+    <div class="p-set-block">
+      <div class="p-set-info">
+        <div class="p-set-title">AUTO-LOCK</div>
+        <div class="p-set-sub">Lock when the app leaves the foreground</div>
+      </div>
+      <div class="p-segs">
+        ${['15S', '30S', '1M', '5M'].map((v) => `<button type="button" class="p-seg ${state.autoLock === v ? 'on' : ''}" data-action="set-autolock" data-value="${v}">${v}</button>`).join('')}
+      </div>
+    </div>
+    <button type="button" class="p-set-row p-set-btn" data-action="change-pin">
+      <span class="p-set-info"><span class="p-set-title">CHANGE PIN</span><span class="p-set-sub">Re-wraps the DB key · current PIN required</span></span>
+      <span class="p-row-arrow">${ic('chevron-right', 14)}</span>
+    </button>
+    <button type="button" class="p-set-row p-set-btn" data-action="open-backup">
+      <span class="p-set-info"><span class="p-set-title">ENCRYPTED BACKUP</span><span class="p-set-sub">${state.lastExport ? `Last export ${F.esc(state.lastExport)}` : 'Export / restore via .cwv file'}</span></span>
+      <span class="p-row-arrow">${ic('chevron-right', 14)}</span>
+    </button>
+    <div class="p-set-row p-wipe-block">
+      <div class="p-set-info">
+        <div class="p-set-title p-danger-text">WIPE VAULT</div>
+        <div class="p-set-sub">Delete local DB + wrapped keys · cannot be undone</div>
+      </div>
+      <button type="button" class="p-btn p-btn-sm p-btn-danger" data-action="wipe-vault">${ic('trash', 11)} WIPE</button>
+    </div>
+    <button type="button" class="p-btn p-btn-line" data-action="lock-now">${ic('lock', 13)} LOCK VAULT NOW</button>
+    <div class="p-about">CIPHERWALLET · KOTLIN + JETPACK COMPOSE TARGET<br>OFFLINE BY DESIGN · NO NETWORK PERMISSION</div>
+  </div>`;
+}
+
+const SCREENS = {
+  unlock: renderUnlock,
+  vault: renderVault,
+  detail: renderDetail,
+  add: renderAdd,
+  backup: renderBackup,
+  emergency: renderEmergency,
+  settings: renderSettings
+};
+
+function renderNav(active) {
+  const tabs = [
+    ['vault', 'shield', 'VAULT'],
+    ['emergency', 'alert', 'EMERGENCY'],
+    ['settings', 'sliders', 'SETTINGS']
+  ];
+  return `<div class="p-nav">
+    ${tabs.map(([tab, icon, label]) => `<button type="button" class="p-nav-item ${active === tab ? 'on' : ''}" data-action="nav" data-tab="${tab}">${ic(icon, 17)}<span>${label}</span></button>`).join('')}
+  </div>`;
+}
+
+/* ============================================================
+   Inspector metadata
+   ============================================================ */
+const META = {
+  unlock: {
+    idx: '01', label: 'UNLOCK', title: 'PIN pad + biometric gate',
+    desc: 'A local gate before any vault data is decrypted. PIN and biometric each unwrap a copy of the 32-byte DB key — never the data itself. First run uses the same layout as a Set PIN → Confirm → Enable biometrics sequence.',
+    hints: [
+      ['TAP', 'Keypad digits fill the 6-square PIN strip. Physical keyboard works too.'],
+      ['STATE', 'UNLOCK VAULT activates at 4+ digits (demo accepts any 4–6 digit PIN).'],
+      ['TAP', 'BIO tile triggers simulated biometric unlock. Turn it off in Settings to see the disabled state.'],
+      ['READ', 'Footer states the offline contract: no INTERNET permission, FLAG_SECURE on.']
+    ],
+    comps: ['PIN strip', 'Square keypad', 'Biometric tile', 'Primary button / disabled'],
+    compose: ['BiometricPrompt', 'BasicTextField (PIN)', 'Keypad grid', 'AnimatedVisibility']
+  },
+  vault: {
+    idx: '02', label: 'VAULT', title: 'Vault dashboard',
+    desc: 'The dense home surface: brand bar, big count anchor, 12-block security bar, four-cell stat strip, upcoming dues carousel, filterable item list, fixed add FAB and persistent bottom tabs.',
+    hints: [
+      ['TAP', 'Any card or record row opens Item Detail; due cards jump straight to that card.'],
+      ['TAP', 'Filter chips (ALL / CARDS / RECORDS) live-filter the list.'],
+      ['TAP', 'The square + FAB opens Item Builder; header icons open Security Center and Lock Vault.'],
+      ['STATE', 'After adding or paying an item, counts and Upcoming Dues update immediately.']
+    ],
+    comps: ['Integrity bar', 'Stat grid', 'Due carousel', 'Vault rows', 'FAB', 'Bottom tabs'],
+    compose: ['LazyColumn', 'LazyRow (dues)', 'FilterChip', 'Scaffold + FAB', 'NavigationBar']
+  },
+  detail: {
+    idx: '03', label: 'DETAIL', title: 'Item detail',
+    desc: '3D flip card, masked info rows, secure notes and the due-state primary action. Everything reads from the selected item — cards and secure records share this route.',
+    hints: [
+      ['TAP', 'Tap the card face to flip 3D with a spring-like curve. Records skip the card and show a record header.'],
+      ['HOLD', 'On the back, press and hold the CVV strip to reveal it; release hides it again.'],
+      ['TAP', 'Eye icons reveal/mask number, CVV, ATM PIN and secret fields; copy icons emit a toast.'],
+      ['STATE', 'MARK AS PAID clears the card from Upcoming Dues and flips the chip to PAID. Trash opens a confirm sheet.']
+    ],
+    comps: ['3D card flip', 'Hold gesture', 'Info rows', 'Notes panel', 'Primary action', 'Confirm sheet'],
+    compose: ['graphicsLayer', 'animateFloatAsState(spring)', 'pointerInput', 'AlertDialog', 'SnackbarHost']
+  },
+  add: {
+    idx: '04', label: 'ADD ITEM', title: 'Item builder',
+    desc: 'One builder for cards and secure records. Category presets swap field templates; card adds an optional billing cycle that feeds Upcoming Dues on save.',
+    hints: [
+      ['TYPE', 'Edit title, field labels and values. Values live in state so switching toggles does not lose input.'],
+      ['TAP', 'Category chips swap field presets. Billing toggle reveals bill/due day inputs for cards.'],
+      ['TAP', '+ TEXT / + SECRET / + NOTE append fields; the × removes one.'],
+      ['STATE', 'ENCRYPT & SAVE validates the title, prepends the new item, returns to Vault with a toast.']
+    ],
+    comps: ['Text fields', 'Category chips', 'Switch', 'Repeatable field cards', 'Sticky footer'],
+    compose: ['OutlinedTextField', 'FilterChip row', 'Switch', 'LazyColumn', 'BottomAppBar']
+  },
+  backup: {
+    idx: '05', label: 'BACKUP', title: 'Security center',
+    desc: 'A deliberate, user-initiated export/restore surface. The backup is a versioned JSON container encrypted with a password-derived key, written through Android’s file picker.',
+    hints: [
+      ['TYPE', 'Backup password updates the strength meter live (WEAK / GOOD / STRONG). Eye toggles visibility.'],
+      ['TAP', 'GENERATE ENCRYPTED BACKUP (or the export card) creates a mock receipt with the .cwv filename and format tags.'],
+      ['TAP', 'Restore card simulates picking a .cwv file and verifying its password.'],
+      ['READ', 'Format stays platform-neutral so a future SwiftUI port can import the same backup file.']
+    ],
+    comps: ['Action cards', 'Password field', 'Strength meter', 'Receipt panel', 'Format tags'],
+    compose: ['ActivityResultContracts.OpenDocument', 'CreateDocument', 'LinearProgressIndicator', 'AES/GCM Cipher']
+  },
+  emergency: {
+    idx: '06', label: 'EMERGENCY', title: 'Crisis mode',
+    desc: 'Calm, high-contrast emergency workflow. Lists real cards from the vault with a local compromised flag and one-tap dialer intents — no fake remote freeze button.',
+    hints: [
+      ['TAP', 'MARK AS LOST toggles a local compromised flag with a toast; the card is outlined in danger.'],
+      ['TAP', 'CALL SUPPORT emits a simulated dialer intent toast with the stored bank line.'],
+      ['TAP', 'Contact Fraud Department behaves the same as a secondary support action.'],
+      ['READ', 'Copy is explicit: the app never pretends to freeze a card; that happens with the bank.']
+    ],
+    comps: ['Crisis banner', 'Emergency cards', 'Danger tag', 'Dual actions', 'Footer note'],
+    compose: ['Intent(ACTION_DIAL)', 'Card list', 'SnackbarHost', 'animateColorAsState']
+  },
+  settings: {
+    idx: '07', label: 'SETTINGS', title: 'Vault controls',
+    desc: 'Status first, controls second. A compact security summary sits above biometric toggle, auto-lock segments, change PIN, backup shortcut, wipe and manual lock.',
+    hints: [
+      ['TAP', 'Biometric switch updates Unlock screen state; auto-lock segments update the dashboard integrity strip.'],
+      ['TAP', 'Change PIN opens a bottom sheet with validation; Wipe opens a destructive confirm sheet.'],
+      ['TAP', 'Encrypted Backup pushes Security Center; Lock Vault Now returns to the PIN gate.'],
+      ['STATE', 'Wipe clears all items and wrapped keys, then lands on Unlock. RESET DEMO under the phone restores the demo vault.']
+    ],
+    comps: ['Status card', 'Stat cells', 'Switch', 'Segmented control', 'Settings rows', 'Sheet', 'Danger zone'],
+    compose: ['ModalBottomSheet', 'SegmentedButton', 'Switch', 'AlertDialog', 'rememberSaveable']
+  }
+};
+
+function getMeta() {
+  if (state.screen === 'detail') {
+    const it = getSelected();
+    if (it && it.type !== 'card') {
+      return {
+        idx: '03', label: 'DETAIL', title: it.title,
+        desc: 'Secure record detail: masked secret fields with reveal/copy, plain metadata and note content. This route shares the header, info-row and confirm-sheet components with card detail.',
+        hints: [
+          ['TAP', 'Eye icons reveal or mask SECRET fields; copy icons emit a toast.'],
+          ['TAP', 'Back to Vault returns to the dashboard with scroll position preserved.'],
+          ['STATE', 'Trash opens the same confirm sheet as cards and removes the item from the vault.']
+        ],
+        comps: ['Record header', 'Info rows', 'Reveal / copy actions', 'Confirm sheet'],
+        compose: ['Column', 'IconToggleButton', 'AlertDialog', 'SnackbarHost']
+      };
+    }
+    if (it) {
+      return Object.assign({}, META.detail, { title: it.title });
+    }
+    return META.detail;
+  }
+  return META[state.screen];
+}
+
+function inspectorHTML() {
+  const m = getMeta();
+  return `<div class="insp-title">${F.esc(m.title)}</div>
+  <p class="insp-desc">${m.desc}</p>
+  <div class="insp-sub">INTERACTIONS</div>
+  <div class="hint-list">${m.hints.map(([k, t]) => `<div class="hint"><span class="hint-key">${k}</span><span>${t}</span></div>`).join('')}</div>
+  <div class="insp-sub">COMPONENTS IN THIS SCREEN</div>
+  <div class="tagrow">${m.comps.map((c) => `<span class="token-tag">${c}</span>`).join('')}</div>
+  <div class="insp-sub">COMPOSE MAPPING</div>
+  <div class="compose-line">${m.compose.map((c) => `<span>${c}</span>`).join('<i>·</i>')}</div>`;
+}
+
+/* ============================================================
+   Sheet / modal
+   ============================================================ */
+function renderSheet() {
+  const m = state.modal;
+  if (!m) return '';
+  let inner = '';
+  if (m.type === 'changePin') {
+    inner = `<div class="p-sheet-kicker">SECURITY / PIN</div>
+      <div class="p-sheet-title">Change PIN</div>
+      <p class="p-sheet-text">Enter a new 4–6 digit PIN. In the real app this re-wraps the database key.</p>
+      <label class="p-field"><span class="p-field-lab">NEW PIN</span><input data-bind="modal.newPin" type="password" inputmode="numeric" maxlength="6" value="${F.esc(m.newPin || '')}" placeholder="••••" autocomplete="off"></label>
+      <label class="p-field"><span class="p-field-lab">CONFIRM PIN</span><input data-bind="modal.confirmPin" type="password" inputmode="numeric" maxlength="6" value="${F.esc(m.confirmPin || '')}" placeholder="••••" autocomplete="off"></label>
+      ${m.error ? `<div class="p-err">${F.esc(m.error)}</div>` : ''}
+      <div class="p-sheet-actions">
+        <button type="button" class="p-btn p-btn-line" data-action="close-modal">CANCEL</button>
+        <button type="button" class="p-btn p-btn-primary" data-action="save-pin">UPDATE PIN</button>
+      </div>`;
+  } else if (m.type === 'wipe') {
+    inner = `<div class="p-sheet-kicker">DANGER / DESTRUCTIVE</div>
+      <div class="p-sheet-title">Wipe local vault?</div>
+      <p class="p-sheet-text">This deletes every item, the local encrypted database and the wrapped keys on this device. There is no cloud copy to restore from.</p>
+      <div class="p-sheet-actions">
+        <button type="button" class="p-btn p-btn-line" data-action="close-modal">CANCEL</button>
+        <button type="button" class="p-btn p-btn-danger" data-action="wipe-confirm">${ic('trash', 12)} WIPE EVERYTHING</button>
+      </div>`;
+  } else if (m.type === 'deleteItem') {
+    const it = state.items.find((i) => i.id === m.id);
+    inner = `<div class="p-sheet-kicker">DANGER / REMOVE ITEM</div>
+      <div class="p-sheet-title">Delete item?</div>
+      <p class="p-sheet-text">“${F.esc(it ? it.title : 'This item')}” will be removed from the local vault. Make an encrypted backup first if you might need it.</p>
+      <div class="p-sheet-actions">
+        <button type="button" class="p-btn p-btn-line" data-action="close-modal">CANCEL</button>
+        <button type="button" class="p-btn p-btn-danger" data-action="delete-confirm">${ic('trash', 12)} DELETE</button>
+      </div>`;
+  }
+  return `<div class="p-modal-backdrop" data-action="close-modal-bg"><div class="p-sheet" role="dialog" aria-modal="true">${inner}</div></div>`;
+}
+
+/* ============================================================
+   DOM references & render loop
+   ============================================================ */
+const phoneScreen = document.getElementById('phoneScreen');
+const statusbar = document.getElementById('statusbar');
+const screenHost = document.getElementById('screenHost');
+const navHost = document.getElementById('navHost');
+const fabHost = document.getElementById('fabHost');
+const sheetHost = document.getElementById('sheetHost');
+const inspectorEl = document.getElementById('inspector');
+const toastEl = document.getElementById('toast');
+
+statusbar.innerHTML = `<span class="sb-time">09:41</span>
+  <span class="sb-right">
+    ${ic('wifi-off', 10)}
+    <span class="sb-sig"><i></i><i></i><i></i><i></i></span>
+    <span class="sb-bat"><i></i></span><span>82</span>
+  </span>`;
+
+let toastTimer = null;
+function showToast(message) {
+  toastEl.textContent = message;
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2000);
+}
+
+function closeModal() {
+  state.modal = null;
+  render();
+}
+
+function resetDetailReveals() {
+  state.detailRevealNumber = false;
+  state.detailRevealCvv = false;
+  state.detailRevealPin = false;
+  state.detailFieldReveal = {};
+}
+
+function lockNow() {
+  state.screen = 'unlock';
+  state.pin = '';
+  state.modal = null;
+  resetDetailReveals();
+  state.flipped = false;
+  render();
+  showToast('VAULT LOCKED');
+}
+
+function openBackup() {
+  if (state.screen !== 'backup') {
+    state.backTo = state.screen === 'settings' ? 'settings' : 'vault';
+  }
+  state.modal = null;
+  state.screen = 'backup';
+  render();
+}
+
+function jumpTo(screen) {
+  if (screen === 'detail' && !state.items.length) {
+    showToast('VAULT EMPTY — ADD AN ITEM FIRST');
+    screen = 'vault';
+  }
+  if (screen === 'detail') {
+    if (!getSelected()) state.selectedId = state.items[0] ? state.items[0].id : null;
+    resetDetailReveals();
+    state.flipped = false;
+  }
+  if (screen === 'add') {
+    resetDraft();
+    state.addError = false;
+  }
+  if (screen === 'unlock') state.pin = '';
+  if (screen === 'backup') state.backTo = (state.screen === 'settings' ? 'settings' : 'vault');
+  state.modal = null;
+  state.screen = screen;
+  render();
+}
+
+function render() {
+  if (state.screen === 'detail') {
+    const it = getSelected();
+    if (!it) {
+      state.screen = state.items.length ? 'vault' : 'vault';
+      state.selectedId = state.items[0] ? state.items[0].id : null;
+    } else if (!state.items.some((i) => i.id === state.selectedId)) {
+      state.selectedId = it.id;
+    }
+  }
+  const changed = state.screen !== lastRenderedScreen;
+  const prevScroll = screenHost.scrollTop;
+  screenHost.innerHTML = SCREENS[state.screen]();
+  if (changed) {
+    const root = screenHost.querySelector('.p-screen');
+    if (root) root.classList.add('enter');
+    screenHost.scrollTop = 0;
+  } else {
+    screenHost.scrollTop = prevScroll;
+  }
+  lastRenderedScreen = state.screen;
+
+  const tab = (state.screen === 'vault' || state.screen === 'emergency' || state.screen === 'settings') ? state.screen : null;
+  navHost.innerHTML = tab ? renderNav(tab) : '';
+  fabHost.innerHTML = state.screen === 'vault'
+    ? `<button type="button" class="p-fab" data-action="open-add" aria-label="Add item" title="Add item">${ic('plus', 21)}</button>`
+    : '';
+  sheetHost.innerHTML = renderSheet();
+  inspectorEl.innerHTML = inspectorHTML();
+  document.querySelectorAll('.jump-btn, .flow-node').forEach((b) => {
+    b.classList.toggle('on', b.dataset.jump === state.screen);
+  });
+}
+
+/* ============================================================
+   State helpers
+   ============================================================ */
+function setPath(obj, path, value) {
+  const parts = path.split('.');
+  let cur = obj;
+  for (let i = 0; i < parts.length - 1; i++) cur = cur[parts[i]];
+  cur[parts[parts.length - 1]] = value;
+}
+
+function copyText(text) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).catch(() => {});
+    }
+  } catch (e) {}
+}
+
+function updateStrengthUI(pass) {
+  const info = strengthInfo(pass);
+  const lab = document.getElementById('strengthLabel');
+  const pct = document.getElementById('strengthPct');
+  const fill = document.getElementById('strengthFill');
+  if (lab) lab.textContent = info.label;
+  if (pct) pct.textContent = info.score + '%';
+  if (fill) {
+    fill.style.width = info.score + '%';
+    fill.classList.toggle('is-good', info.score >= 40 && info.score < 80);
+    fill.classList.toggle('is-strong', info.score >= 80);
+  }
+}
+
+function saveItem() {
+  const d = state.draft;
+  const title = (d.title || '').trim();
+  if (!title) {
+    state.addError = true;
+    render();
+    showToast('TITLE IS REQUIRED');
+    const inp = document.getElementById('draftTitle');
+    if (inp) inp.focus();
+    return;
+  }
+  const fields = d.fields
+    .map((f) => ({ label: (f.label || '').trim(), value: (f.value || '').trim(), type: f.type }))
+    .filter((f) => f.label || f.value)
+    .map((f) => ({ label: f.label || 'Field', value: f.value, type: f.type }));
+  const id = 'item-' + Date.now();
+  let item;
+  if (d.category === 'CARD') {
+    const get = (rx) => (fields.find((f) => rx.test(f.label)) || {}).value || '';
+    let raw = (get(/number|card/i) || '4111111111110000').replace(/\D/g, '');
+    if (raw.length < 4) raw = raw.padEnd(4, '0');
+    const net = (get(/network|type/i) || (raw[0] === '3' ? 'AMEX' : raw[0] === '5' ? 'MASTERCARD' : 'VISA')).toUpperCase();
+    const holder = (get(/holder|name/i) || 'Card Holder').toUpperCase();
+    const expiry = get(/expir|valid/i) || '12/29';
+    const cvv = get(/cvv|cvc/i) || '123';
+    const pin = get(/\bpin\b/i) || '••••';
+    const bank = get(/bank|issuer/i) || 'Personal Bank';
+    const dueRaw = (d.dueDay || '').trim();
+    const billRaw = (d.billDay || '').trim();
+    const hasDue = d.billing && /^\d{1,2}$/.test(dueRaw);
+    const billDay = d.billing && /^\d{1,2}$/.test(billRaw) ? F.pad(Math.min(31, Math.max(1, parseInt(billRaw, 10) || 1))) : '';
+    const dueDay = hasDue ? F.pad(Math.min(31, Math.max(1, parseInt(dueRaw, 10) || 1))) : '';
+    const themes = ['platinum', 'matte', 'deep'];
+    item = {
+      id, type: 'card', category: 'CARD', title,
+      network: net, number: raw, holder, expiry, cvv, pin, bank,
+      phone: '+1 800 555 0199', theme: themes[state.items.length % themes.length],
+      billDay, dueDay, amount: 0, urgency: 'UPCOMING', progress: 35,
+      windowLabel: dueDay ? `DUE DAY ${dueDay}` : '',
+      paid: false, primary: false,
+      notes: get(/note/i) || 'No additional notes.',
+      address: get(/address/i) || '—'
+    };
+  } else {
+    item = {
+      id, type: 'record', category: d.category, title, fields,
+      notes: (fields.find((f) => f.type === 'MULTILINE') || {}).value || 'No additional notes.',
+      updated: 'JUST NOW'
+    };
+  }
+  state.items.unshift(item);
+  state.selectedId = id;
+  state.modal = null;
+  state.addError = false;
+  state.filter = 'ALL';
+  resetDraft();
+  state.screen = 'vault';
+  render();
+  showToast('ENCRYPTED & SAVED TO VAULT');
+}
+
+function handleAction(action, data, el, e) {
+  switch (action) {
+    case 'pin-digit': {
+      if (state.pin.length < 6) { state.pin += data.val; render(); }
+      break;
+    }
+    case 'pin-back': {
+      state.pin = state.pin.slice(0, -1);
+      render();
+      break;
+    }
+    case 'unlock': {
+      if (state.pin.length < 4) break;
+      state.pin = '';
+      state.screen = 'vault';
+      state.filter = 'ALL';
+      render();
+      showToast('VAULT UNLOCKED · LOCAL SESSION');
+      break;
+    }
+    case 'biometric': {
+      if (!state.biometricEnabled) { showToast('BIOMETRIC UNLOCK IS OFF IN SETTINGS'); break; }
+      state.pin = '';
+      state.screen = 'vault';
+      state.filter = 'ALL';
+      render();
+      showToast('BIOMETRIC UNLOCK · SESSION STARTED');
+      break;
+    }
+    case 'nav': {
+      state.screen = data.tab;
+      state.modal = null;
+      render();
+      break;
+    }
+    case 'lock-now': lockNow(); break;
+    case 'open-add': {
+      resetDraft();
+      state.addError = false;
+      state.screen = 'add';
+      render();
+      break;
+    }
+    case 'open-detail': {
+      const it = state.items.find((i) => i.id === data.id);
+      if (!it) break;
+      state.selectedId = it.id;
+      state.flipped = false;
+      resetDetailReveals();
+      state.screen = 'detail';
+      state.modal = null;
+      render();
+      break;
+    }
+    case 'go-vault': {
+      state.screen = 'vault';
+      state.modal = null;
+      render();
+      break;
+    }
+    case 'go-back': {
+      const dest = state.backTo || 'vault';
+      state.backTo = 'vault';
+      state.screen = dest;
+      state.modal = null;
+      render();
+      break;
+    }
+    case 'open-backup': openBackup(); break;
+    case 'filter': {
+      state.filter = data.filter;
+      render();
+      break;
+    }
+    case 'toggle-number': {
+      state.detailRevealNumber = !state.detailRevealNumber;
+      render();
+      break;
+    }
+    case 'toggle-cvv': {
+      state.detailRevealCvv = !state.detailRevealCvv;
+      render();
+      break;
+    }
+    case 'toggle-pin': {
+      state.detailRevealPin = !state.detailRevealPin;
+      render();
+      break;
+    }
+    case 'copy-number': {
+      const it = getSelected();
+      if (!it || it.type !== 'card') break;
+      copyText(String(it.number).replace(/\s/g, ''));
+      showToast('CARD NUMBER COPIED · CLEARS IN 30S');
+      break;
+    }
+    case 'mark-paid': {
+      const it = getSelected();
+      if (!it || it.type !== 'card') break;
+      it.paid = true;
+      render();
+      showToast('MARKED AS PAID · DUE CLEARED');
+      break;
+    }
+    case 'delete-item': {
+      state.modal = { type: 'deleteItem', id: data.id };
+      render();
+      break;
+    }
+    case 'delete-confirm': {
+      const id = state.modal && state.modal.id;
+      if (id) {
+        state.items = state.items.filter((i) => i.id !== id);
+        state.selectedId = state.items[0] ? state.items[0].id : null;
+      }
+      state.modal = null;
+      state.screen = 'vault';
+      render();
+      showToast('ITEM DELETED FROM VAULT');
+      break;
+    }
+    case 'set-category': {
+      const cat = data.cat;
+      if (cat && cat !== state.draft.category) {
+        state.draft.category = cat;
+        state.draft.fields = newDraft(cat).fields;
+        if (cat !== 'CARD') state.draft.billing = false;
+        state.addError = false;
+        render();
+      }
+      break;
+    }
+    case 'toggle-billing': {
+      state.draft.billing = !state.draft.billing;
+      render();
+      break;
+    }
+    case 'add-field': {
+      state.draft.fields.push({ label: '', value: '', type: data.type || 'TEXT' });
+      render();
+      break;
+    }
+    case 'remove-field': {
+      state.draft.fields.splice(Number(data.index), 1);
+      render();
+      break;
+    }
+    case 'save-item': saveItem(); break;
+    case 'toggle-backup-eye': {
+      state.backupShow = !state.backupShow;
+      render();
+      break;
+    }
+    case 'export-backup': {
+      if (!(state.backupPassword || '').trim()) {
+        showToast('ENTER A BACKUP PASSWORD FIRST');
+        const p = document.getElementById('backupPass');
+        if (p) p.focus();
+        break;
+      }
+      state.lastExport = 'JUST NOW';
+      render();
+      showToast('ENCRYPTED BACKUP CREATED · DEMO');
+      break;
+    }
+    case 'import-backup': {
+      showToast('SELECT A .CWV FILE & VERIFY PASSWORD (DEMO)');
+      break;
+    }
+    case 'toggle-biometric': {
+      state.biometricEnabled = !state.biometricEnabled;
+      render();
+      showToast(state.biometricEnabled ? 'BIOMETRIC UNLOCK ENABLED' : 'BIOMETRIC UNLOCK DISABLED');
+      break;
+    }
+    case 'set-autolock': {
+      state.autoLock = data.value;
+      render();
+      showToast('AUTO-LOCK SET TO ' + data.value);
+      break;
+    }
+    case 'change-pin': {
+      state.modal = { type: 'changePin', newPin: '', confirmPin: '', error: '' };
+      render();
+      break;
+    }
+    case 'save-pin': {
+      const m = state.modal;
+      if (!m) break;
+      const np = (m.newPin || '').trim();
+      const cp = (m.confirmPin || '').trim();
+      if (!/^\d{4,6}$/.test(np)) { m.error = 'USE 4–6 DIGITS'; render(); break; }
+      if (np !== cp) { m.error = 'PINS DO NOT MATCH'; render(); break; }
+      state.modal = null;
+      render();
+      showToast('PIN UPDATED · DB KEY RE-WRAPPED (DEMO)');
+      break;
+    }
+    case 'wipe-vault': {
+      state.modal = { type: 'wipe' };
+      render();
+      break;
+    }
+    case 'wipe-confirm': {
+      state.items = [];
+      state.compromised = {};
+      state.backupPassword = '';
+      state.backupShow = false;
+      state.lastExport = null;
+      state.selectedId = null;
+      state.modal = null;
+      state.pin = '';
+      state.screen = 'unlock';
+      resetDraft();
+      render();
+      showToast('VAULT WIPED · LOCAL DATA REMOVED');
+      break;
+    }
+    case 'mark-lost': {
+      const id = data.id;
+      if (!id) break;
+      state.compromised[id] = !state.compromised[id];
+      render();
+      showToast(state.compromised[id] ? 'CARD MARKED COMPROMISED · LOCAL FLAG' : 'CARD RESTORED TO ACTIVE');
+      break;
+    }
+    case 'call-support': {
+      const it = state.items.find((i) => i.id === data.id);
+      showToast(`DIALING ${it && it.phone ? it.phone : 'SUPPORT'} · DEMO`);
+      break;
+    }
+    case 'fraud-call': {
+      showToast('DIALING FRAUD DEPARTMENT · DEMO');
+      break;
+    }
+    case 'toggle-field': {
+      const idx = Number(data.index);
+      state.detailFieldReveal[idx] = !state.detailFieldReveal[idx];
+      render();
+      break;
+    }
+    case 'copy-field': {
+      const it = getSelected();
+      const idx = Number(data.index);
+      if (it && it.fields && it.fields[idx]) copyText(it.fields[idx].value || '');
+      showToast('FIELD COPIED TO CLIPBOARD');
+      break;
+    }
+    case 'close-modal': closeModal(); break;
+    case 'close-modal-bg': {
+      if (e && e.target === el) closeModal();
+      break;
+    }
+    default: break;
+  }
+}
+
+/* ============================================================
+   Events
+   ============================================================ */
+phoneScreen.addEventListener('click', (e) => {
+  const cvv = e.target.closest('.cvv-hold');
+  if (cvv) { e.stopPropagation(); return; }
+  const flip = e.target.closest('.flip-card');
+  if (flip) {
+    state.flipped = flip.classList.toggle('flipped');
+    return;
+  }
+  const actEl = e.target.closest('[data-action]');
+  if (!actEl) return;
+  handleAction(actEl.dataset.action, actEl.dataset, actEl, e);
+});
+
+/* hold-to-reveal CVV on the back of the flip card */
+phoneScreen.addEventListener('pointerdown', (e) => {
+  const el = e.target.closest('.cvv-hold');
+  if (!el) return;
+  e.preventDefault();
+  e.stopPropagation();
+  el.classList.add('show');
+  const val = el.querySelector('.cvv-val');
+  if (val) val.textContent = el.dataset.cvv || '***';
+  try { el.setPointerCapture(e.pointerId); } catch (err) {}
+});
+function hideAllCvv() {
+  phoneScreen.querySelectorAll('.cvv-hold').forEach((el) => {
+    el.classList.remove('show');
+    const val = el.querySelector('.cvv-val');
+    if (val) val.textContent = '***';
+  });
+}
+phoneScreen.addEventListener('pointerup', hideAllCvv);
+phoneScreen.addEventListener('pointercancel', hideAllCvv);
+phoneScreen.addEventListener('lostpointercapture', hideAllCvv);
+
+/* input binding without full re-render (preserves focus) */
+phoneScreen.addEventListener('input', (e) => {
+  const el = e.target.closest('[data-bind]');
+  if (!el) return;
+  const path = el.dataset.bind;
+  setPath(state, path, el.value);
+  if (path === 'draft.title' && state.addError) {
+    state.addError = false;
+    el.classList.remove('invalid');
+    const err = phoneScreen.querySelector('.p-err');
+    if (err) err.remove();
+  }
+  if (path === 'backupPassword') updateStrengthUI(el.value);
+});
+
+/* physical keyboard support on the PIN screen */
+document.addEventListener('keydown', (e) => {
+  if (state.screen !== 'unlock' || state.modal) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const tag = (document.activeElement && document.activeElement.tagName) || '';
+  if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+  if (/^[0-9]$/.test(e.key)) {
+    if (state.pin.length < 6) { state.pin += e.key; render(); }
+    e.preventDefault();
+  } else if (e.key === 'Backspace') {
+    if (state.pin.length) { state.pin = state.pin.slice(0, -1); render(); }
+    e.preventDefault();
+  } else if (e.key === 'Enter') {
+    if (state.pin.length >= 4) handleAction('unlock', {}, null, e);
+  }
+});
+
+/* external screen jump + demo reset */
+document.addEventListener('click', (e) => {
+  const jump = e.target.closest('[data-jump]');
+  if (jump) {
+    jumpTo(jump.dataset.jump);
+    return;
+  }
+  if (e.target.closest('#resetDemo')) {
+    state = JSON.parse(JSON.stringify(INITIAL));
+    lastRenderedScreen = null;
+    toastEl.classList.remove('show');
+    render();
+    showToast('DEMO RESET');
+  }
+});
+
+/* boot */
+render();
+</script>
+</body>
+</html>
+
