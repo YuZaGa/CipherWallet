@@ -2,15 +2,11 @@
 
 **Offline, local-only card vault for Android — built with Kotlin and Jetpack Compose.**
 
-CipherWallet keeps payment cards, IDs, and secure notes encrypted on your device. No account, no cloud, no telemetry, and no network permission. The interface is a dark, high-contrast, square-cornered system with dense technical labels, monospaced data, and a single warm sand accent.
-
-> **Project history:** started as an Expo / React Native prototype in March 2026; rewritten as a native Kotlin + Jetpack Compose app in December 2026.
+CipherWallet keeps payment cards, IDs, and secure notes encrypted on your device. No account, no cloud, no telemetry, and no network permission. The interface is dark, high-contrast, and square-cornered.
 
 ---
 
 ## Screenshots
-
-Design previews from the interactive mockup, matching the app's layout and user-facing copy. Release builds intentionally block on-device screenshots with `FLAG_SECURE`.
 
 | Unlock | Vault | Card detail |
 |:---:|:---:|:---:|
@@ -50,31 +46,14 @@ Design previews from the interactive mockup, matching the app's layout and user-
 
 ### Emergency
 - Real cards from the vault with one-tap **Mark as lost / Restore card** state
-- **Call support** opens the dialer with the stored bank number (no network call from the app)
-- No fake "remote freeze" — freezing a card is done with the bank
+- **Call support** opens the dialer with the stored bank number
 
 ### Settings
-- Vault status summary (unlock mode, auto-lock, storage, cloud off)
 - Biometric unlock toggle with enrollment prompt
 - Auto-lock interval selector
 - Change PIN sheet with validation
 - Backup & recovery shortcut
 - Wipe vault confirmation and Lock vault now
-
----
-
-## Screens
-
-| Screen | Purpose |
-|---|---|
-| Setup | Create and confirm the 6-digit PIN on first launch |
-| Unlock | PIN keypad + optional biometric unlock |
-| Vault | Dashboard, upcoming dues, filters, item list, add FAB |
-| Item detail | Card/record details, flip card, reveal/copy, mark paid, delete |
-| Add item | Build a card, secure note, or ID with dynamic fields |
-| Backup & recovery | Save or restore a password-protected backup |
-| Emergency | Mark a card as lost and call bank support |
-| Settings | Biometric toggle, auto-lock, change PIN, backup, wipe, lock |
 
 ---
 
@@ -155,19 +134,6 @@ If `keystore.properties` is absent, the release build produces an unsigned APK. 
 
 ---
 
-## Interactive design mockup
-
-GitHub **does not execute arbitrary HTML, CSS, or JavaScript inside README files** — content is sanitized, so an interactive HTML mockup can't run directly inside a README. Instead, the original clickable design mockup is included at [`docs/index.html`](docs/index.html) and is ready to be served with **GitHub Pages**:
-
-1. Push this repository to GitHub.
-2. Open **Settings → Pages → Build and deployment**.
-3. Choose **Deploy from a branch**, select branch `master` and folder `/docs`, then save.
-4. Open `https://<your-github-username>.github.io/<repo-name>/`.
-
-The mockup is self-contained (inline CSS/JS, live screen inspector, clickable flows for all screens) and works without external assets. GitHub README can still embed normal images, GIFs, and links — those can point at `docs/screenshots/` once captured.
-
----
-
 ## Status & limitations
 
 This is a personal, offline-first project and **not** a formally audited banking or password-manager product. Keep these points in mind:
@@ -183,4 +149,4 @@ This is a personal, offline-first project and **not** a formally audited banking
 
 ## License
 
-Personal project. No open-source license is granted unless added explicitly.
+MIT — see [LICENSE](LICENSE).
