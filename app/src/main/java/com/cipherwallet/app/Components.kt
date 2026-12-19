@@ -33,6 +33,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -50,6 +51,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+
+/** Called on any user input (including soft-keyboard edits) so foreground auto-lock does not fire mid-typing. */
+val LocalUserActivity = staticCompositionLocalOf<() -> Unit> { {} }
 
 @Composable
 fun MicroText(
@@ -254,6 +258,7 @@ fun CwField(
     isError: Boolean = false,
     trailing: (@Composable () -> Unit)? = null
 ) {
+    val userActivity = LocalUserActivity.current
     Column(modifier = modifier) {
         if (label != null) {
             MicroText(label, modifier = Modifier.padding(bottom = 5.dp))
@@ -280,7 +285,10 @@ fun CwField(
                 }
                 BasicTextField(
                     value = value,
-                    onValueChange = onValueChange,
+                    onValueChange = {
+                        userActivity()
+                        onValueChange(it)
+                    },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     textStyle = TextStyle(color = Cw.Bone, fontSize = 13.sp),
@@ -299,14 +307,20 @@ fun CwField(
 }
 
 @Composable
-fun CwSwitch(checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+fun CwSwitch(
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
+) {
     Row(
         modifier = modifier
+            .alpha(if (enabled) 1f else 0.4f)
             .width(42.dp)
             .height(23.dp)
             .background(if (checked) Cw.Bone.copy(alpha = 0.1f) else Cw.Panel2, RectangleShape)
             .border(1.dp, if (checked) Cw.BoneDim else Cw.Line2, RectangleShape)
-            .clickable { onChange(!checked) }
+            .clickable(enabled = enabled) { onChange(!checked) }
             .padding(3.dp),
         horizontalArrangement = if (checked) Arrangement.End else Arrangement.Start,
         verticalAlignment = Alignment.CenterVertically

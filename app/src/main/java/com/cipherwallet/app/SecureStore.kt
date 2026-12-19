@@ -6,23 +6,39 @@ import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
-import android.util.Base64
 import java.security.KeyStore
-import java.security.SecureRandom
+import java.util.Base64
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
-import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
-import javax.crypto.spec.PBEKeySpec
-import javax.crypto.spec.SecretKeySpec
 
-class SecureStore(context: Context) {
+/** Two independent vault slots. Each has its own wrapped key, encrypted database, and Keystore alias. */
+enum class VaultSlot(val dbName: String, internal val keyPrefix: String, internal val bioAlias: String) {
+    REAL("cipherwallet.db", "", "cipherwallet_biometric_key_v2"),
+    DECOY("cipherwallet_decoy.db", "decoy_", "cipherwallet_biometric_key_decoy_v2")
+}
+
+data class UnlockResult(val slot: VaultSlot, val key: ByteArray)
+
+object LockoutPolicy {
+    /** 0 for the first four failures, then 30s doubling up to 5 minutes. */
+    fun delaySeconds(failedAttempts: Int): Long {
+        if (failedAttempts < 5) return 0L
+        val exponent = (failedAttempts - 5).coerceIn(0, 5)
+        return minOf(300L, 30L * (1L shl exponent))
+    }
+}
+
+class SecureStore(context: Context, prefsName: String = DEFAULT_PREFS) {
     private val appContext = context.applicationContext
-    private val prefs = appContext.getSharedPreferences("cipherwallet_prefs", Context.MODE_PRIVATE)
+    private val prefs = appContext.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
 
+    private val pinKdfKey = "pin_kdf"
     private val pinSaltKey = "pin_salt"
+    private val pinMemoryKey = "pin_memory_kib"
     private val pinIterationsKey = "pin_iterations"
+    private val pinParallelismKey = "pin_parallelism"
     private val pinIvKey = "pin_iv"
     private val pinWrappedKey = "pin_wrapped_key"
     private val bioEnabledKey = "bio_enabled"
@@ -32,13 +48,14 @@ class SecureStore(context: Context) {
     private val lockoutUntilKey = "lockout_until"
     private val autoLockKey = "auto_lock"
     private val lastBackupKey = "last_backup"
-    private val demoSeededKey = "demo_seeded"
-    private val compromisedKey = "compromised_cards"
+    private val legacyCompromisedKey = "compromised_cards"
 
     // Old prototype keys, used only to detect and clean up a legacy install.
     private val legacyPinHashKey = "pin_hash"
     private val legacyDbKeyKey = "db_key_wrapped"
     private val legacyBiometricKey = "biometric_enabled"
+
+    private fun k(slot: VaultSlot, name: String): String = slot.keyPrefix + name
 
     fun hasLegacyVault(): Boolean =
         prefs.contains(legacyPinHashKey) || prefs.contains(legacyDbKeyKey)
@@ -46,129 +63,199 @@ class SecureStore(context: Context) {
     /** Cleans up the first prototype's weaker credential format so a fresh, hardened vault is created. */
     fun migrateLegacyIfNeeded(): Boolean {
         if (!hasLegacyVault()) return false
-        prefs.edit()
+        val editor = prefs.edit()
             .remove(legacyPinHashKey)
             .remove(legacyDbKeyKey)
             .remove(legacyBiometricKey)
-            .remove(pinSaltKey)
-            .remove(pinIterationsKey)
-            .remove(pinIvKey)
-            .remove(pinWrappedKey)
-            .remove(bioEnabledKey)
-            .remove(bioIvKey)
-            .remove(bioWrappedKey)
             .remove(failedKey)
             .remove(lockoutUntilKey)
             .remove(lastBackupKey)
-            .remove(compromisedKey)
-            .putBoolean(demoSeededKey, false)
-            .apply()
+            .remove(legacyCompromisedKey)
+        VaultSlot.entries.forEach { slot ->
+            listOf(
+                pinKdfKey, pinSaltKey, pinMemoryKey, pinIterationsKey, pinParallelismKey,
+                pinIvKey, pinWrappedKey, bioEnabledKey, bioIvKey, bioWrappedKey
+            ).forEach { editor.remove(k(slot, it)) }
+        }
+        editor.apply()
+        VaultSlot.entries.forEach { deleteKeystoreEntry(it.bioAlias) }
         deleteKeystoreEntry(LEGACY_KEY_ALIAS)
-        deleteKeystoreEntry(BIO_KEY_ALIAS)
         return true
     }
 
-    fun hasVault(): Boolean = prefs.contains(pinWrappedKey)
+    fun hasVault(slot: VaultSlot = VaultSlot.REAL): Boolean = prefs.contains(k(slot, pinWrappedKey))
 
-    fun createVault(pin: String): ByteArray {
-        val dbKey = ByteArray(32).also { SecureRandom().nextBytes(it) }
-        val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
-        val pinKey = deriveKey(pin, salt, PIN_ITERATIONS)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(pinKey, "AES"))
-        val iv = cipher.iv
-        val wrapped = cipher.doFinal(dbKey)
+    fun hasDecoy(): Boolean = hasVault(VaultSlot.DECOY)
 
-        deleteKeystoreEntry(BIO_KEY_ALIAS)
-        prefs.edit()
-            .putString(pinSaltKey, b64(salt))
-            .putInt(pinIterationsKey, PIN_ITERATIONS)
-            .putString(pinIvKey, b64(iv))
-            .putString(pinWrappedKey, b64(wrapped))
-            .putBoolean(bioEnabledKey, false)
-            .remove(bioIvKey)
-            .remove(bioWrappedKey)
+    // ---------- Key wrapping ----------
+
+    private fun readRecord(slot: VaultSlot): WrappedKeyRecord? {
+        val salt = prefs.getString(k(slot, pinSaltKey), null)?.let { unb64(it) } ?: return null
+        val iv = prefs.getString(k(slot, pinIvKey), null)?.let { unb64(it) } ?: return null
+        val wrapped = prefs.getString(k(slot, pinWrappedKey), null)?.let { unb64(it) } ?: return null
+        val kdf = prefs.getString(k(slot, pinKdfKey), null) ?: Kdf.PBKDF2_SHA256
+        val iterations = if (kdf == Kdf.ARGON2ID) {
+            prefs.getInt(k(slot, pinIterationsKey), Kdf.ARGON2_ITERATIONS)
+        } else {
+            prefs.getInt(k(slot, pinIterationsKey), Kdf.LEGACY_PBKDF2_ITERATIONS)
+        }
+        return WrappedKeyRecord(
+            kdf = kdf,
+            salt = salt,
+            iv = iv,
+            wrapped = wrapped,
+            memoryKiB = prefs.getInt(k(slot, pinMemoryKey), 0),
+            iterations = iterations,
+            parallelism = prefs.getInt(k(slot, pinParallelismKey), 0)
+        )
+    }
+
+    private fun storeRecord(editor: android.content.SharedPreferences.Editor, slot: VaultSlot, record: WrappedKeyRecord) {
+        editor
+            .putString(k(slot, pinKdfKey), record.kdf)
+            .putString(k(slot, pinSaltKey), b64(record.salt))
+            .putInt(k(slot, pinMemoryKey), record.memoryKiB)
+            .putInt(k(slot, pinIterationsKey), record.iterations)
+            .putInt(k(slot, pinParallelismKey), record.parallelism)
+            .putString(k(slot, pinIvKey), b64(record.iv))
+            .putString(k(slot, pinWrappedKey), b64(record.wrapped))
+    }
+
+    fun createVault(pin: String, slot: VaultSlot = VaultSlot.REAL): ByteArray {
+        val dbKey = CredentialCrypto.newDatabaseKey()
+        val record = CredentialCrypto.wrapNew(pin, dbKey)
+        deleteKeystoreEntry(slot.bioAlias)
+        val editor = prefs.edit()
+        storeRecord(editor, slot, record)
+        editor
+            .putBoolean(k(slot, bioEnabledKey), false)
+            .remove(k(slot, bioIvKey))
+            .remove(k(slot, bioWrappedKey))
             .putInt(failedKey, 0)
             .putLong(lockoutUntilKey, 0L)
-            .putBoolean(demoSeededKey, false)
             .apply()
         return dbKey
     }
 
-    /** Returns the DB key if the PIN is correct, otherwise null. */
-    fun unlockWithPin(pin: String): ByteArray? {
-        val salt = prefs.getString(pinSaltKey, null)?.let { unb64(it) } ?: return null
-        val iterations = prefs.getInt(pinIterationsKey, PIN_ITERATIONS)
-        val iv = prefs.getString(pinIvKey, null)?.let { unb64(it) } ?: return null
-        val wrapped = prefs.getString(pinWrappedKey, null)?.let { unb64(it) } ?: return null
-        return try {
-            val pinKey = deriveKey(pin, salt, iterations)
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(pinKey, "AES"), GCMParameterSpec(128, iv))
-            cipher.doFinal(wrapped)
-        } catch (_: Exception) {
-            null
+    /** Returns the DB key if the PIN is correct for [slot], otherwise null. Upgrades legacy PBKDF2 wraps. */
+    fun unlockWithPin(pin: String, slot: VaultSlot): ByteArray? {
+        val record = readRecord(slot) ?: return null
+        val key = CredentialCrypto.unwrap(pin, record) ?: return null
+        if (CredentialCrypto.isLegacy(record)) {
+            try {
+                val upgraded = CredentialCrypto.wrapNew(pin, key)
+                val editor = prefs.edit()
+                storeRecord(editor, slot, upgraded)
+                editor.apply()
+            } catch (_: Exception) {
+            }
+        }
+        return key
+    }
+
+    /** True if [pin] is the PIN for [slot] (no legacy upgrade side effect). */
+    fun matchesPin(pin: String, slot: VaultSlot): Boolean {
+        val record = readRecord(slot) ?: return false
+        val key = CredentialCrypto.unwrap(pin, record) ?: return false
+        key.fill(0)
+        return true
+    }
+
+    /**
+     * Checks both slots when a decoy exists so unlock work does not trivially distinguish the two.
+     * Returns the slot whose wrapped key opened, or null.
+     */
+    fun unlockAnySlot(pin: String): UnlockResult? {
+        val real = unlockWithPin(pin, VaultSlot.REAL)
+        val decoy = if (hasDecoy()) unlockWithPin(pin, VaultSlot.DECOY) else null
+        return when {
+            real != null -> {
+                decoy?.fill(0)
+                UnlockResult(VaultSlot.REAL, real)
+            }
+            decoy != null -> UnlockResult(VaultSlot.DECOY, decoy)
+            else -> null
         }
     }
 
     /** Re-wraps the existing DB key under a new PIN. Validates the current PIN first. */
-    fun changePin(currentPin: String, newPin: String): String? {
-        val dbKey = unlockWithPin(currentPin) ?: return "Current PIN is incorrect"
+    fun changePin(currentPin: String, newPin: String, slot: VaultSlot): String? {
+        val other = if (slot == VaultSlot.REAL) VaultSlot.DECOY else VaultSlot.REAL
+        if (hasVault(other) && matchesPin(newPin, other)) return "Choose a different PIN"
+        val dbKey = unlockWithPin(currentPin, slot) ?: return "Current PIN is incorrect"
         return try {
-            val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
-            val pinKey = deriveKey(newPin, salt, PIN_ITERATIONS)
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(pinKey, "AES"))
-            val iv = cipher.iv
-            val wrapped = cipher.doFinal(dbKey)
-            prefs.edit()
-                .putString(pinSaltKey, b64(salt))
-                .putInt(pinIterationsKey, PIN_ITERATIONS)
-                .putString(pinIvKey, b64(iv))
-                .putString(pinWrappedKey, b64(wrapped))
+            val record = CredentialCrypto.wrapNew(newPin, dbKey)
+            val editor = prefs.edit()
+            storeRecord(editor, slot, record)
+            editor
                 .putInt(failedKey, 0)
                 .putLong(lockoutUntilKey, 0L)
                 .apply()
-            dbKey.fill(0)
             null
         } catch (_: Exception) {
-            dbKey.fill(0)
             "Couldn't update PIN. Please try again."
+        } finally {
+            dbKey.fill(0)
         }
+    }
+
+    // ---------- Decoy vault ----------
+
+    /** Creates the decoy slot with its own PIN. Returns an error string or null on success. */
+    fun setupDecoy(pin: String): String? {
+        if (hasDecoy()) return "Decoy vault already exists"
+        if (!hasVault(VaultSlot.REAL)) return "Create your vault first"
+        if (matchesPin(pin, VaultSlot.REAL)) return "Choose a PIN different from your vault PIN"
+        // A fingerprint that opens the real vault defeats the purpose of the decoy.
+        disableBiometric(VaultSlot.REAL)
+        val key = createVault(pin, VaultSlot.DECOY)
+        key.fill(0)
+        return null
+    }
+
+    fun changeDecoyPin(currentPin: String, newPin: String): String? {
+        if (!hasDecoy()) return "Decoy vault is not set up"
+        if (matchesPin(newPin, VaultSlot.REAL)) return "Choose a different PIN"
+        return changePin(currentPin, newPin, VaultSlot.DECOY)
+    }
+
+    fun removeDecoy() {
+        wipeCredentials(VaultSlot.DECOY)
     }
 
     // ---------- Biometric: authentication-bound Keystore key ----------
 
-    fun biometricEnrolled(): Boolean = prefs.getBoolean(bioEnabledKey, false)
+    fun biometricEnrolled(slot: VaultSlot = VaultSlot.REAL): Boolean =
+        prefs.getBoolean(k(slot, bioEnabledKey), false)
 
     /**
      * Prepares an encryption cipher backed by a per-use, biometric-bound Keystore key.
      * The returned Cipher must be passed to BiometricPrompt via CryptoObject before use.
      */
-    fun prepareBiometricEnrollCipher(): Cipher {
+    fun prepareBiometricEnrollCipher(slot: VaultSlot = VaultSlot.REAL): Cipher {
         return try {
-            initEnrollCipher()
+            initEnrollCipher(slot)
         } catch (_: KeyPermanentlyInvalidatedException) {
-            deleteKeystoreEntry(BIO_KEY_ALIAS)
-            initEnrollCipher()
+            deleteKeystoreEntry(slot.bioAlias)
+            initEnrollCipher(slot)
         }
     }
 
-    private fun initEnrollCipher(): Cipher {
-        val key = getOrCreateBiometricKey()
+    private fun initEnrollCipher(slot: VaultSlot): Cipher {
+        val key = getOrCreateBiometricKey(slot)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key)
         return cipher
     }
 
-    fun finishBiometricEnroll(cipher: Cipher, dbKey: ByteArray): Boolean {
+    fun finishBiometricEnroll(cipher: Cipher, dbKey: ByteArray, slot: VaultSlot = VaultSlot.REAL): Boolean {
         return try {
             val encrypted = cipher.doFinal(dbKey)
             val iv = cipher.iv
             prefs.edit()
-                .putString(bioIvKey, b64(iv))
-                .putString(bioWrappedKey, b64(encrypted))
-                .putBoolean(bioEnabledKey, true)
+                .putString(k(slot, bioIvKey), b64(iv))
+                .putString(k(slot, bioWrappedKey), b64(encrypted))
+                .putBoolean(k(slot, bioEnabledKey), true)
                 .apply()
             true
         } catch (_: Exception) {
@@ -180,64 +267,64 @@ class SecureStore(context: Context) {
      * Prepares a decryption cipher backed by the biometric-bound Keystore key.
      * The returned Cipher must be authenticated through BiometricPrompt.CryptoObject.
      */
-    fun prepareBiometricUnlockCipher(): Cipher? {
-        if (!biometricEnrolled()) return null
-        val iv = prefs.getString(bioIvKey, null)?.let { unb64(it) } ?: run {
-            disableBiometric()
+    fun prepareBiometricUnlockCipher(slot: VaultSlot): Cipher? {
+        if (!biometricEnrolled(slot)) return null
+        val iv = prefs.getString(k(slot, bioIvKey), null)?.let { unb64(it) } ?: run {
+            disableBiometric(slot)
             return null
         }
         return try {
             val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-            val secretKey = (ks.getEntry(BIO_KEY_ALIAS, null) as? KeyStore.SecretKeyEntry)?.secretKey
+            val secretKey = (ks.getEntry(slot.bioAlias, null) as? KeyStore.SecretKeyEntry)?.secretKey
             if (secretKey == null) {
-                disableBiometric()
+                disableBiometric(slot)
                 return null
             }
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(128, iv))
             cipher
         } catch (_: Exception) {
-            disableBiometric()
+            disableBiometric(slot)
             null
         }
     }
 
-    fun finishBiometricUnlock(cipher: Cipher): ByteArray? {
-        val wrapped = prefs.getString(bioWrappedKey, null)?.let { unb64(it) } ?: return null
+    fun finishBiometricUnlock(cipher: Cipher, slot: VaultSlot): ByteArray? {
+        val wrapped = prefs.getString(k(slot, bioWrappedKey), null)?.let { unb64(it) } ?: return null
         return try {
             cipher.doFinal(wrapped)
         } catch (_: Exception) {
-            disableBiometric()
+            disableBiometric(slot)
             null
         }
     }
 
-    fun disableBiometric() {
+    fun disableBiometric(slot: VaultSlot = VaultSlot.REAL) {
         prefs.edit()
-            .putBoolean(bioEnabledKey, false)
-            .remove(bioIvKey)
-            .remove(bioWrappedKey)
+            .putBoolean(k(slot, bioEnabledKey), false)
+            .remove(k(slot, bioIvKey))
+            .remove(k(slot, bioWrappedKey))
             .apply()
-        deleteKeystoreEntry(BIO_KEY_ALIAS)
+        deleteKeystoreEntry(slot.bioAlias)
     }
 
-    private fun getOrCreateBiometricKey(): SecretKey {
+    private fun getOrCreateBiometricKey(slot: VaultSlot): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        val existing = ks.getEntry(BIO_KEY_ALIAS, null) as? KeyStore.SecretKeyEntry
+        val existing = ks.getEntry(slot.bioAlias, null) as? KeyStore.SecretKeyEntry
         if (existing != null) return existing.secretKey
 
         val useStrongBox = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
             appContext.packageManager.hasSystemFeature(PackageManager.FEATURE_STRONGBOX_KEYSTORE)
         return try {
-            generateBiometricKey(strongBox = useStrongBox)
+            generateBiometricKey(slot, strongBox = useStrongBox)
         } catch (_: Exception) {
-            if (useStrongBox) generateBiometricKey(strongBox = false) else throw IllegalStateException("Biometric key unavailable")
+            if (useStrongBox) generateBiometricKey(slot, strongBox = false) else throw IllegalStateException("Biometric key unavailable")
         }
     }
 
-    private fun generateBiometricKey(strongBox: Boolean): SecretKey {
+    private fun generateBiometricKey(slot: VaultSlot, strongBox: Boolean): SecretKey {
         val builder = KeyGenParameterSpec.Builder(
-            BIO_KEY_ALIAS,
+            slot.bioAlias,
             KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
         )
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
@@ -279,12 +366,7 @@ class SecureStore(context: Context) {
 
     fun recordFailedAttempt(): Pair<Int, Long> {
         val failed = prefs.getInt(failedKey, 0) + 1
-        val lockoutSeconds = if (failed >= 5) {
-            val exponent = (failed - 5).coerceIn(0, 5)
-            minOf(300L, 30L * (1L shl exponent))
-        } else {
-            0L
-        }
+        val lockoutSeconds = LockoutPolicy.delaySeconds(failed)
         val until = if (lockoutSeconds > 0) System.currentTimeMillis() + lockoutSeconds * 1000L else prefs.getLong(lockoutUntilKey, 0L)
         prefs.edit()
             .putInt(failedKey, failed)
@@ -310,44 +392,46 @@ class SecureStore(context: Context) {
         get() = prefs.getString(lastBackupKey, null)
         set(value) { prefs.edit().putString(lastBackupKey, value).apply() }
 
-    var demoSeeded: Boolean
-        get() = prefs.getBoolean(demoSeededKey, false)
-        set(value) { prefs.edit().putBoolean(demoSeededKey, value).apply() }
+    /** One-time migration of the old unencrypted lost-card IDs. */
+    fun takeLegacyCompromised(): Set<String> {
+        if (!prefs.contains(legacyCompromisedKey)) return emptySet()
+        val ids = prefs.getStringSet(legacyCompromisedKey, null)?.toSet() ?: emptySet()
+        prefs.edit().remove(legacyCompromisedKey).apply()
+        return ids
+    }
 
-    var compromised: Set<String>
-        get() = prefs.getStringSet(compromisedKey, emptySet())?.toSet() ?: emptySet()
-        set(value) { prefs.edit().putStringSet(compromisedKey, value).apply() }
+    /** Removes credentials for one slot. Does not delete the database file. */
+    fun wipeCredentials(slot: VaultSlot) {
+        val editor = prefs.edit()
+        listOf(
+            pinKdfKey, pinSaltKey, pinMemoryKey, pinIterationsKey, pinParallelismKey,
+            pinIvKey, pinWrappedKey, bioEnabledKey, bioIvKey, bioWrappedKey
+        ).forEach { editor.remove(k(slot, it)) }
+        editor.apply()
+        deleteKeystoreEntry(slot.bioAlias)
+        if (slot == VaultSlot.REAL) deleteKeystoreEntry(LEGACY_KEY_ALIAS)
+    }
 
-    fun wipeCredentials() {
+    /** Wipes both slots and shared preferences (full vault reset). */
+    fun wipeAllCredentials() {
+        wipeCredentials(VaultSlot.REAL)
+        wipeCredentials(VaultSlot.DECOY)
         prefs.edit()
-            .remove(pinSaltKey)
-            .remove(pinIterationsKey)
-            .remove(pinIvKey)
-            .remove(pinWrappedKey)
-            .remove(bioEnabledKey)
-            .remove(bioIvKey)
-            .remove(bioWrappedKey)
             .remove(failedKey)
             .remove(lockoutUntilKey)
             .remove(lastBackupKey)
-            .remove(compromisedKey)
-            .putBoolean(demoSeededKey, true)
+            .remove(legacyCompromisedKey)
+            .remove(legacyPinHashKey)
+            .remove(legacyDbKeyKey)
+            .remove(legacyBiometricKey)
             .apply()
-        deleteKeystoreEntry(BIO_KEY_ALIAS)
-        deleteKeystoreEntry(LEGACY_KEY_ALIAS)
     }
 
     companion object {
-        private const val BIO_KEY_ALIAS = "cipherwallet_biometric_key_v2"
+        const val DEFAULT_PREFS = "cipherwallet_prefs"
         private const val LEGACY_KEY_ALIAS = "cipherwallet_master_key_v1"
-        const val PIN_ITERATIONS = 600_000
 
-        fun deriveKey(pin: String, salt: ByteArray, iterations: Int): ByteArray {
-            val spec = PBEKeySpec(pin.toCharArray(), salt, iterations, 256)
-            return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
-        }
-
-        fun b64(bytes: ByteArray): String = Base64.encodeToString(bytes, Base64.NO_WRAP)
-        fun unb64(value: String): ByteArray = Base64.decode(value, Base64.NO_WRAP)
+        fun b64(bytes: ByteArray): String = Base64.getEncoder().encodeToString(bytes)
+        fun unb64(value: String): ByteArray = Base64.getDecoder().decode(value)
     }
 }

@@ -62,7 +62,23 @@ import androidx.fragment.app.FragmentActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.time.LocalDate
+
+private fun readCapped(input: InputStream, maxBytes: Int): ByteArray? {
+    val out = ByteArrayOutputStream()
+    val buffer = ByteArray(8192)
+    var total = 0
+    while (true) {
+        val read = input.read(buffer)
+        if (read < 0) break
+        total += read
+        if (total > maxBytes) return null
+        out.write(buffer, 0, read)
+    }
+    return out.toByteArray()
+}
 
 /* ============================================================
    Backup & recovery
@@ -105,7 +121,7 @@ fun BackupScreen(viewModel: VaultViewModel, onBack: () -> Unit) {
         if (uri != null && bytes != null) {
             try {
                 context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-                viewModel.recordBackup("Just now")
+                viewModel.recordBackup(LocalDate.now().toString())
                 viewModel.showMessage("Backup saved")
             } catch (_: Exception) {
                 viewModel.showMessage("Couldn't save the backup")
@@ -122,14 +138,14 @@ fun BackupScreen(viewModel: VaultViewModel, onBack: () -> Unit) {
                 busy = true
                 val bytes = try {
                     withContext(Dispatchers.IO) {
-                        context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        context.contentResolver.openInputStream(uri)?.use { readCapped(it, BackupCrypto.MAX_BACKUP_BYTES) }
                     }
                 } catch (_: Exception) {
                     null
                 }
                 val valid = bytes != null && viewModel.validateBackup(bytes, password)
                 busy = false
-                if (valid && bytes != null) {
+                if (bytes != null && valid) {
                     pendingRestore = bytes
                     showRestoreSheet = true
                 } else {
@@ -144,6 +160,10 @@ fun BackupScreen(viewModel: VaultViewModel, onBack: () -> Unit) {
         if (busy) return
         if (password.isBlank()) {
             viewModel.showMessage("Enter a backup password first")
+            return
+        }
+        BackupCrypto.passwordProblem(password)?.let { problem ->
+            viewModel.showMessage(problem)
             return
         }
         scope.launch {
@@ -313,7 +333,7 @@ fun BackupScreen(viewModel: VaultViewModel, onBack: () -> Unit) {
             }
         }
         Spacer(Modifier.height(5.dp))
-        MicroText("Use a long passphrase with numbers and symbols. You can't recover this password.", fontSize = 6.5.sp)
+        MicroText("Use at least ${BackupCrypto.MIN_PASSWORD_LENGTH} characters with numbers and symbols. You can't recover this password.", fontSize = 6.5.sp)
         Spacer(Modifier.height(14.dp))
         CwButton(
             text = if (busy) "Working…" else "Create backup",
@@ -562,7 +582,7 @@ fun EmergencyScreen(
                                     )
                                     Spacer(Modifier.height(3.dp))
                                     Text(
-                                        text = "${card.bank} · •••• ${card.last4}",
+                                        text = listOfNotNull(card.bank.takeIf { it.isNotBlank() }, "•••• ${card.last4}").joinToString(" · "),
                                         color = Cw.Muted,
                                         fontFamily = MonoFont,
                                         fontSize = 7.5.sp,
@@ -598,6 +618,7 @@ fun EmergencyScreen(
                                     }
                                 },
                                 modifier = Modifier.weight(1f),
+                                enabled = card.phone.isNotBlank(),
                                 style = CwButtonStyle.Secondary,
                                 height = 34.dp,
                                 fontSize = 8.5.sp,
@@ -630,6 +651,8 @@ fun SettingsScreen(viewModel: VaultViewModel) {
     val context = LocalContext.current
     var showPinSheet by remember { mutableStateOf(false) }
     var showWipeSheet by remember { mutableStateOf(false) }
+    var showDecoySheet by remember { mutableStateOf(false) }
+    val biometricUnavailable = viewModel.activeSlot == VaultSlot.REAL && viewModel.hasDecoy
 
     Column(
         modifier = Modifier
@@ -696,12 +719,15 @@ fun SettingsScreen(viewModel: VaultViewModel) {
 
         SettingRow(
             title = "Biometric unlock",
-            subtitle = "Use fingerprint or face to unlock",
+            subtitle = if (biometricUnavailable) "Unavailable while the decoy vault is on" else "Use fingerprint or face to unlock",
             trailing = {
                 CwSwitch(
-                    checked = viewModel.biometricEnabled,
+                    checked = viewModel.biometricEnabled && !biometricUnavailable,
+                    enabled = !biometricUnavailable,
                     onChange = { enabled ->
-                        if (!enabled) {
+                        if (biometricUnavailable) {
+                            viewModel.showMessage("Turn off the decoy vault to use biometrics here")
+                        } else if (!enabled) {
                             viewModel.disableBiometric()
                         } else if (!viewModel.biometricEnabled) {
                             val activity = context as? FragmentActivity
@@ -755,6 +781,17 @@ fun SettingsScreen(viewModel: VaultViewModel) {
             )
         }
         Spacer(Modifier.height(7.dp))
+        if (viewModel.activeSlot == VaultSlot.REAL) {
+            SettingClickRow(
+                title = "Decoy vault",
+                subtitle = if (viewModel.hasDecoy) {
+                    "On · Change PIN or remove the decoy vault"
+                } else {
+                    "Set up a second PIN that opens a decoy vault"
+                },
+                onClick = { showDecoySheet = true }
+            )
+        }
         SettingClickRow(
             title = "Change PIN",
             subtitle = "Choose a new 6-digit PIN",
@@ -824,6 +861,12 @@ fun SettingsScreen(viewModel: VaultViewModel) {
         ChangePinSheet(
             viewModel = viewModel,
             onDismiss = { showPinSheet = false }
+        )
+    }
+    if (showDecoySheet) {
+        DecoySheet(
+            viewModel = viewModel,
+            onDismiss = { showDecoySheet = false }
         )
     }
     if (showWipeSheet) {
@@ -1043,4 +1086,217 @@ private fun ChangePinSheet(viewModel: VaultViewModel, onDismiss: () -> Unit) {
 
 
 
+
+
+@Composable
+private fun DecoySheet(viewModel: VaultViewModel, onDismiss: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val hasDecoy = viewModel.hasDecoy
+    var current by remember { mutableStateOf("") }
+    var next by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var removing by remember { mutableStateOf(false) }
+
+    CwSheet(onDismiss = onDismiss) {
+        MicroText("Decoy vault")
+        Spacer(Modifier.height(5.dp))
+        DisplayText(if (hasDecoy) "Manage decoy" else "Set up decoy", fontSize = 21.sp)
+        Spacer(Modifier.height(7.dp))
+
+        if (!hasDecoy) {
+            Text(
+                "A second PIN opens a separate vault for when you're forced to unlock. " +
+                    "Enabling it turns off biometric unlock for this vault. Lock the app and " +
+                    "unlock with the decoy PIN to add items to the decoy vault.",
+                color = Cw.BoneDim,
+                fontSize = 11.sp,
+                lineHeight = 16.sp
+            )
+            Spacer(Modifier.height(10.dp))
+            CwField(
+                value = next,
+                onValueChange = { next = it.filter { c -> c.isDigit() }.take(6); error = null },
+                label = "Decoy PIN",
+                placeholder = "••••",
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                isError = error != null,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(8.dp))
+            CwField(
+                value = confirm,
+                onValueChange = { confirm = it.filter { c -> c.isDigit() }.take(6); error = null },
+                label = "Confirm decoy PIN",
+                placeholder = "••••",
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (error != null) {
+                Spacer(Modifier.height(8.dp))
+                Text(error!!, color = Cw.Danger, fontFamily = MonoFont, fontSize = 8.sp, letterSpacing = 0.6.sp)
+            }
+            Spacer(Modifier.height(11.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                CwButton(
+                    "Cancel",
+                    onDismiss,
+                    modifier = Modifier.weight(1f),
+                    style = CwButtonStyle.Secondary,
+                    height = 40.dp,
+                    fontSize = 9.sp
+                )
+                CwButton(
+                    if (busy) "Creating…" else "Create decoy",
+                    {
+                        if (!busy) {
+                            when {
+                                next.length != 6 || confirm.length != 6 -> error = "Use a 6-digit PIN"
+                                next != confirm -> error = "PINs don't match"
+                                else -> scope.launch {
+                                    busy = true
+                                    val result = viewModel.setupDecoyVault(next)
+                                    busy = false
+                                    error = result
+                                    if (result == null) onDismiss()
+                                }
+                            }
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                    enabled = !busy,
+                    height = 40.dp,
+                    fontSize = 9.sp
+                )
+            }
+        } else if (removing) {
+            Text(
+                "Remove the decoy vault? Its items and PIN are deleted. Your main vault is not affected.",
+                color = Cw.BoneDim,
+                fontSize = 11.sp,
+                lineHeight = 16.sp
+            )
+            Spacer(Modifier.height(11.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                CwButton(
+                    "Cancel",
+                    { removing = false },
+                    modifier = Modifier.weight(1f),
+                    style = CwButtonStyle.Secondary,
+                    height = 40.dp,
+                    fontSize = 9.sp,
+                    enabled = !busy
+                )
+                CwButton(
+                    if (busy) "Removing…" else "Remove",
+                    {
+                        if (!busy) {
+                            scope.launch {
+                                busy = true
+                                viewModel.removeDecoyVault()
+                                busy = false
+                                onDismiss()
+                            }
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                    style = CwButtonStyle.Danger,
+                    height = 40.dp,
+                    fontSize = 9.sp,
+                    enabled = !busy,
+                    icon = Icons.Outlined.Delete
+                )
+            }
+        } else {
+            Text(
+                "Change the PIN that opens the decoy vault, or remove the decoy vault.",
+                color = Cw.BoneDim,
+                fontSize = 11.sp,
+                lineHeight = 16.sp
+            )
+            Spacer(Modifier.height(10.dp))
+            CwField(
+                value = current,
+                onValueChange = { current = it.filter { c -> c.isDigit() }.take(6); error = null },
+                label = "Current decoy PIN",
+                placeholder = "••••",
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                isError = error != null,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(8.dp))
+            CwField(
+                value = next,
+                onValueChange = { next = it.filter { c -> c.isDigit() }.take(6); error = null },
+                label = "New decoy PIN",
+                placeholder = "••••",
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(8.dp))
+            CwField(
+                value = confirm,
+                onValueChange = { confirm = it.filter { c -> c.isDigit() }.take(6); error = null },
+                label = "Confirm new decoy PIN",
+                placeholder = "••••",
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (error != null) {
+                Spacer(Modifier.height(8.dp))
+                Text(error!!, color = Cw.Danger, fontFamily = MonoFont, fontSize = 8.sp, letterSpacing = 0.6.sp)
+            }
+            Spacer(Modifier.height(11.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                CwButton(
+                    "Cancel",
+                    onDismiss,
+                    modifier = Modifier.weight(1f),
+                    style = CwButtonStyle.Secondary,
+                    height = 40.dp,
+                    fontSize = 9.sp
+                )
+                CwButton(
+                    if (busy) "Updating…" else "Update PIN",
+                    {
+                        if (!busy) {
+                            when {
+                                current.length != 6 || next.length != 6 || confirm.length != 6 -> error = "Use a 6-digit PIN"
+                                next != confirm -> error = "PINs don't match"
+                                else -> scope.launch {
+                                    busy = true
+                                    val result = viewModel.changeDecoyPin(current, next)
+                                    busy = false
+                                    error = result
+                                    if (result == null) onDismiss()
+                                }
+                            }
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                    enabled = !busy,
+                    height = 40.dp,
+                    fontSize = 9.sp
+                )
+            }
+            Spacer(Modifier.height(9.dp))
+            CwButton(
+                "Remove decoy vault",
+                { removing = true },
+                modifier = Modifier.fillMaxWidth(),
+                style = CwButtonStyle.Danger,
+                height = 38.dp,
+                fontSize = 8.5.sp,
+                enabled = !busy,
+                icon = Icons.Outlined.Delete
+            )
+        }
+    }
+}
 

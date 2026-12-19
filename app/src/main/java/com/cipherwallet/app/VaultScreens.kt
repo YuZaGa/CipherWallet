@@ -1,13 +1,5 @@
 package com.cipherwallet.app
 
-import android.content.ClipData
-import android.content.ClipDescription
-import android.content.ClipboardManager
-import android.content.Context
-import android.os.Build
-import android.os.Handler
-import android.os.Looper
-import android.os.PersistableBundle
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -45,6 +37,7 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.CreditCard
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.outlined.KeyboardArrowRight
@@ -74,6 +67,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -108,30 +103,6 @@ private fun themeKicker(theme: String): String = when (theme) {
     else -> "WORLD ELITE"
 }
 
-fun copySensitive(context: Context, text: String) {
-    try {
-        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        val clip = ClipData.newPlainText("CipherWallet", text)
-        if (Build.VERSION.SDK_INT >= 33) {
-            clip.description.extras = PersistableBundle().apply {
-                putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
-            }
-        }
-        cm.setPrimaryClip(clip)
-        Handler(Looper.getMainLooper()).postDelayed({
-            try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    cm.clearPrimaryClip()
-                } else {
-                    cm.setPrimaryClip(ClipData.newPlainText("", ""))
-                }
-            } catch (_: Exception) {
-            }
-        }, 15_000L)
-    } catch (_: Exception) {
-    }
-}
-
 fun pad2(value: Int): String = String.format(Locale.US, "%02d", value)
 private fun money(value: Double): String = String.format(Locale.US, "$%,.2f", value)
 
@@ -152,7 +123,7 @@ fun VaultScreen(
     var filter by remember { mutableStateOf("ALL") }
     val cards = items.filter { it.isCard }
     val records = items.filter { !it.isCard }
-    val dues = cards.filter { it.dueDay.isNotEmpty() && !it.paid }
+    val dues = cards.filter { it.dueDay.isNotEmpty() && !it.paid && !it.lost }
     val visible = items.filter {
         filter == "ALL" || (if (filter == "CARDS") it.isCard else !it.isCard)
     }
@@ -432,7 +403,7 @@ fun VaultThumb(item: VaultItem) {
             contentAlignment = Alignment.BottomStart
         ) {
             Text(
-                text = item.network.uppercase(),
+                text = item.network.uppercase().ifBlank { "Card" },
                 color = cardFg(item.theme),
                 fontFamily = MonoFont,
                 fontSize = 6.5.sp,
@@ -484,7 +455,11 @@ private fun VaultRow(item: VaultItem, isCompromised: Boolean, onClick: () -> Uni
             )
             Spacer(Modifier.height(3.dp))
             Text(
-                text = if (item.isCard) "${item.bank} · •••• ${item.last4}" else "${item.fields.size} fields",
+                text = if (item.isCard) {
+                    listOfNotNull(item.bank.takeIf { it.isNotBlank() }, "•••• ${item.last4}").joinToString(" · ")
+                } else {
+                    "${item.fields.size} fields"
+                },
                 color = Cw.Muted,
                 fontFamily = MonoFont,
                 fontSize = 7.5.sp,
@@ -721,7 +696,7 @@ fun DetailScreen(
                 InfoRow(
                     icon = Icons.Outlined.Lock,
                     label = "ATM PIN",
-                    value = if (revealPin) item.pin else "••••",
+                    value = if (revealPin) item.pin.ifBlank { "—" } else "••••",
                     actions = {
                         MiniIconButton(
                             icon = if (revealPin) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
@@ -742,11 +717,11 @@ fun DetailScreen(
             ) {
                 MicroText("Billing address")
                 Spacer(Modifier.height(4.dp))
-                Text(item.address, color = Cw.BoneDim, fontSize = 11.sp, lineHeight = 16.sp)
+                Text(item.address.ifBlank { "—" }, color = Cw.BoneDim, fontSize = 11.sp, lineHeight = 16.sp)
                 HorizontalDivider(color = Cw.Line, thickness = 1.dp, modifier = Modifier.padding(vertical = 10.dp))
                 MicroText("Additional info")
                 Spacer(Modifier.height(4.dp))
-                Text(item.notes, color = Cw.BoneDim, fontSize = 11.sp, lineHeight = 16.sp)
+                Text(item.notes.ifBlank { "No additional notes." }, color = Cw.BoneDim, fontSize = 11.sp, lineHeight = 16.sp)
             }
             Spacer(Modifier.height(13.dp))
             if (item.dueDay.isNotEmpty()) {
@@ -788,6 +763,14 @@ fun DetailScreen(
                     icon = Icons.Outlined.ContentCopy
                 )
             }
+            Spacer(Modifier.height(6.dp))
+            CwButton(
+                text = "Edit item",
+                onClick = { viewModel.openEdit(item.id) },
+                modifier = Modifier.fillMaxWidth(),
+                style = CwButtonStyle.Secondary,
+                icon = Icons.Outlined.Edit
+            )
             Spacer(Modifier.height(6.dp))
             DangerLink("Delete item", Icons.Outlined.Delete) { showDelete = true }
         } else {
@@ -868,6 +851,13 @@ fun DetailScreen(
             }
             Spacer(Modifier.height(13.dp))
             CwButton(
+                text = "Edit item",
+                onClick = { viewModel.openEdit(item.id) },
+                modifier = Modifier.fillMaxWidth(),
+                icon = Icons.Outlined.Edit
+            )
+            Spacer(Modifier.height(7.dp))
+            CwButton(
                 text = "Back to vault",
                 onClick = onBack,
                 modifier = Modifier.fillMaxWidth(),
@@ -938,7 +928,7 @@ private fun CardFront(item: VaultItem) {
                 )
             }
             Text(
-                text = item.network.uppercase(),
+                text = item.network.uppercase().ifBlank { "CARD" },
                 color = fg,
                 fontFamily = DisplayFont,
                 fontWeight = HeavyWeight,
@@ -1164,40 +1154,56 @@ private fun DangerLink(text: String, icon: ImageVector, onClick: () -> Unit) {
 }
 
 /* ============================================================
-   Add / build item
+   Add / edit item
    ============================================================ */
 
 private data class DraftField(val label: String, val value: String, val type: String)
 
-private data class Draft(
-    val category: String = "CARD",
-    val title: String = "",
-    val billing: Boolean = false,
-    val billDay: String = "",
-    val dueDay: String = "",
-    val fields: List<DraftField> = emptyList()
-)
-
-private fun draftPreset(category: String): List<DraftField> = when (category) {
-    "NOTE" -> listOf(DraftField("Note", "", "MULTILINE"))
+private fun recordPreset(category: String): List<DraftField> = when (category) {
     "ID" -> listOf(DraftField("ID Number", "", "SECRET"), DraftField("Expiry", "", "TEXT"))
-    else -> listOf(
-        DraftField("Card Number", "", "SECRET"),
-        DraftField("Card Holder", "", "TEXT"),
-        DraftField("Expiry", "", "TEXT")
-    )
+    else -> listOf(DraftField("Note", "", "MULTILINE"))
 }
 
-private fun newDraft(category: String = "CARD"): Draft =
-    Draft(category = category, fields = draftPreset(category))
-
-private fun fieldValue(fields: List<VaultField>, pattern: Regex): String =
-    fields.firstOrNull { pattern.containsMatchIn(it.label) }?.value?.trim().orEmpty()
+@Composable
+private fun FieldError(message: String?) {
+    if (message != null) {
+        Spacer(Modifier.height(4.dp))
+        Text(message, color = Cw.Danger, fontFamily = MonoFont, fontSize = 8.sp, letterSpacing = 0.6.sp)
+    }
+}
 
 @Composable
-fun AddScreen(viewModel: VaultViewModel, onBack: () -> Unit) {
-    var draft by remember { mutableStateOf(newDraft("CARD")) }
-    var titleError by remember { mutableStateOf(false) }
+fun AddScreen(viewModel: VaultViewModel, editId: String?, onBack: () -> Unit) {
+    val editing = remember(editId) { editId?.let { id -> viewModel.items.firstOrNull { it.id == id } } }
+    val isEditing = editing != null
+
+    var category by remember(editId) { mutableStateOf(editing?.category ?: "CARD") }
+    var title by remember(editId) { mutableStateOf(editing?.title ?: "") }
+    var card by remember(editId) {
+        val source = editing
+        mutableStateOf(
+            if (source != null && source.isCard) CardItemFactory.toInput(source) else CardDraftInput()
+        )
+    }
+    var fields by remember(editId) {
+        val source = editing
+        mutableStateOf(
+            when {
+                source == null || source.isCard -> emptyList()
+                else -> {
+                    val existing = source.fields.map { DraftField(it.label, it.value, it.type) }
+                    val hasMultiline = existing.any { it.type == "MULTILINE" && it.value.isNotBlank() }
+                    when {
+                        existing.isEmpty() -> recordPreset(source.category).map { DraftField(it.label, it.value, it.type) }
+                        source.notes.isNotBlank() && !hasMultiline ->
+                            existing + DraftField("Notes", source.notes, "MULTILINE")
+                        else -> existing
+                    }
+                }
+            }
+        )
+    }
+    var errors by remember(editId) { mutableStateOf<Map<String, String>>(emptyMap()) }
 
     Column(
         modifier = Modifier
@@ -1215,7 +1221,7 @@ fun AddScreen(viewModel: VaultViewModel, onBack: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "NEW ITEM",
+                    text = if (isEditing) "EDIT ITEM" else "NEW ITEM",
                     color = Cw.Bone,
                     fontFamily = DisplayFont,
                     fontWeight = FontWeight.ExtraBold,
@@ -1223,7 +1229,7 @@ fun AddScreen(viewModel: VaultViewModel, onBack: () -> Unit) {
                     letterSpacing = 1.1.sp
                 )
                 Spacer(Modifier.width(7.dp))
-                CwTag("Unsaved")
+                CwTag(if (isEditing) "Editing" else "Unsaved")
             }
             Spacer(Modifier.width(30.dp))
         }
@@ -1233,46 +1239,46 @@ fun AddScreen(viewModel: VaultViewModel, onBack: () -> Unit) {
 
         MicroText("Identity", color = Cw.Muted, fontSize = 8.sp, modifier = Modifier.padding(bottom = 7.dp))
         CwField(
-            value = draft.title,
+            value = title,
             onValueChange = {
-                draft = draft.copy(title = it)
-                titleError = false
+                title = it
+                errors = errors - "title"
             },
             label = "Item title",
             placeholder = "e.g. Amex Platinum",
-            isError = titleError,
+            isError = errors.containsKey("title"),
             modifier = Modifier.fillMaxWidth()
         )
-        if (titleError) {
-            Spacer(Modifier.height(4.dp))
-            Text("Title is required", color = Cw.Danger, fontFamily = MonoFont, fontSize = 8.sp, letterSpacing = 0.6.sp)
-        }
+        FieldError(errors["title"])
         Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf(
-                Triple("CARD", "Card", Icons.Outlined.CreditCard),
-                Triple("NOTE", "Note", Icons.Outlined.Notes),
-                Triple("ID", "ID", Icons.Outlined.Badge)
-            ).forEach { (cat, label, icon) ->
-                CwChip(
-                    text = label,
-                    selected = draft.category == cat,
-                    onClick = {
-                        if (draft.category != cat) {
-                            draft = draft.copy(
-                                category = cat,
-                                fields = draftPreset(cat),
-                                billing = if (cat == "CARD") draft.billing else false
-                            )
-                        }
-                    },
-                    icon = icon
-                )
-            }
-        }
-        Spacer(Modifier.height(11.dp))
 
-        if (draft.category == "CARD") {
+        if (!isEditing) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(
+                    Triple("CARD", "Card", Icons.Outlined.CreditCard),
+                    Triple("NOTE", "Note", Icons.Outlined.Notes),
+                    Triple("ID", "ID", Icons.Outlined.Badge)
+                ).forEach { (cat, label, icon) ->
+                    CwChip(
+                        text = label,
+                        selected = category == cat,
+                        onClick = {
+                            if (category != cat) {
+                                category = cat
+                                errors = emptyMap()
+                                if (cat != "CARD") {
+                                    fields = recordPreset(cat).map { DraftField(it.label, it.value, it.type) }
+                                }
+                            }
+                        },
+                        icon = icon
+                    )
+                }
+            }
+            Spacer(Modifier.height(11.dp))
+        }
+
+        if (category == "CARD") {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1299,210 +1305,330 @@ fun AddScreen(viewModel: VaultViewModel, onBack: () -> Unit) {
                     }
                     Spacer(Modifier.width(10.dp))
                     CwSwitch(
-                        checked = draft.billing,
-                        onChange = { draft = draft.copy(billing = it) }
+                        checked = card.billing,
+                        onChange = {
+                            card = card.copy(billing = it)
+                            errors = errors - "billDay" - "dueDay"
+                        }
                     )
                 }
-                if (draft.billing) {
+                if (card.billing) {
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        CwField(
-                            value = draft.billDay,
-                            onValueChange = { value ->
-                                draft = draft.copy(billDay = value.filter { it.isDigit() }.take(2))
-                            },
-                            label = "Bill day (1–31)",
-                            placeholder = "12",
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(1f)
-                        )
-                        CwField(
-                            value = draft.dueDay,
-                            onValueChange = { value ->
-                                draft = draft.copy(dueDay = value.filter { it.isDigit() }.take(2))
-                            },
-                            label = "Due day (1–31)",
-                            placeholder = "05",
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(1f)
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            CwField(
+                                value = card.billDay,
+                                onValueChange = { value ->
+                                    card = card.copy(billDay = value.filter { it.isDigit() }.take(2))
+                                    errors = errors - "billDay"
+                                },
+                                label = "Bill day (1–31)",
+                                placeholder = "12",
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                isError = errors.containsKey("billDay"),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            FieldError(errors["billDay"])
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            CwField(
+                                value = card.dueDay,
+                                onValueChange = { value ->
+                                    card = card.copy(dueDay = value.filter { it.isDigit() }.take(2))
+                                    errors = errors - "dueDay"
+                                },
+                                label = "Due day (1–31)",
+                                placeholder = "05",
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                isError = errors.containsKey("dueDay"),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            FieldError(errors["dueDay"])
+                        }
                     }
                 }
             }
             Spacer(Modifier.height(12.dp))
-        }
 
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            MicroText("Data fields", color = Cw.Muted, fontSize = 8.sp)
-            MicroText("${pad2(draft.fields.size)} fields")
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            draft.fields.forEachIndexed { index, field ->
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(Cw.Panel, RectangleShape)
-                        .border(1.dp, Cw.Line, RectangleShape)
-                        .padding(10.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        CwTag(
-                            when (field.type) {
-                                "MULTILINE" -> "Note"
-                                "SECRET" -> "Secret"
-                                else -> "Text"
-                            },
-                            style = CwTagStyle.Sand
-                        )
-                        CwIconButton(
-                            icon = Icons.Outlined.Close,
-                            contentDescription = "Remove field",
-                            onClick = {
-                                draft = draft.copy(fields = draft.fields.filterIndexed { i, _ -> i != index })
-                            },
-                            size = 24.dp,
-                            tint = Cw.Muted
-                        )
-                    }
-                    Spacer(Modifier.height(8.dp))
+            MicroText("Card details", color = Cw.Muted, fontSize = 8.sp, modifier = Modifier.padding(bottom = 7.dp))
+            CwField(
+                value = card.number,
+                onValueChange = { value ->
+                    card = card.copy(number = CardItemFactory.digitsOnly(value).take(19))
+                    errors = errors - "number"
+                },
+                label = "Card number",
+                placeholder = "12–19 digits",
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                isError = errors.containsKey("number"),
+                modifier = Modifier.fillMaxWidth()
+            )
+            FieldError(errors["number"])
+            Spacer(Modifier.height(8.dp))
+            CwField(
+                value = card.holder,
+                onValueChange = {
+                    card = card.copy(holder = it)
+                    errors = errors - "holder"
+                },
+                label = "Card holder",
+                placeholder = "Name on card",
+                isError = errors.containsKey("holder"),
+                modifier = Modifier.fillMaxWidth()
+            )
+            FieldError(errors["holder"])
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(modifier = Modifier.weight(1f)) {
                     CwField(
-                        value = field.label,
+                        value = card.expiry,
                         onValueChange = { value ->
-                            draft = draft.copy(
-                                fields = draft.fields.mapIndexed { i, f -> if (i == index) f.copy(label = value) else f }
-                            )
+                            card = card.copy(expiry = CardItemFactory.formatExpiryInput(value))
+                            errors = errors - "expiry"
                         },
-                        label = "Label",
-                        placeholder = "e.g. Card Number",
+                        label = "Expiry (MM/YY)",
+                        placeholder = "09/28",
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        isError = errors.containsKey("expiry"),
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Spacer(Modifier.height(8.dp))
+                    FieldError(errors["expiry"])
+                }
+                Column(modifier = Modifier.weight(1f)) {
                     CwField(
-                        value = field.value,
+                        value = card.cvv,
                         onValueChange = { value ->
-                            draft = draft.copy(
-                                fields = draft.fields.mapIndexed { i, f -> if (i == index) f.copy(value = value) else f }
-                            )
+                            card = card.copy(cvv = value.filter { it.isDigit() }.take(4))
+                            errors = errors - "cvv"
                         },
-                        label = "Value",
-                        placeholder = if (field.type == "SECRET") "••••••••" else "Type a value",
+                        label = "CVV",
+                        placeholder = "3–4 digits",
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        visualTransformation = PasswordVisualTransformation(),
+                        isError = errors.containsKey("cvv"),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    FieldError(errors["cvv"])
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(modifier = Modifier.weight(1f)) {
+                    CwField(
+                        value = card.pin,
+                        onValueChange = { value ->
+                            card = card.copy(pin = value.filter { it.isDigit() }.take(6))
+                            errors = errors - "pin"
+                        },
+                        label = "ATM PIN (optional)",
+                        placeholder = "4–6 digits",
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        visualTransformation = PasswordVisualTransformation(),
+                        isError = errors.containsKey("pin"),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    FieldError(errors["pin"])
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    CwField(
+                        value = card.bank,
+                        onValueChange = { card = card.copy(bank = it) },
+                        label = "Bank (optional)",
+                        placeholder = "Issuer",
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
             }
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-            CwButton(
-                "+ Text",
-                { draft = draft.copy(fields = draft.fields + DraftField("", "", "TEXT")) },
-                modifier = Modifier.weight(1f),
-                style = CwButtonStyle.Secondary,
-                height = 36.dp,
-                fontSize = 8.sp
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(modifier = Modifier.weight(1f)) {
+                    CwField(
+                        value = card.network,
+                        onValueChange = { card = card.copy(network = it) },
+                        label = "Network (optional)",
+                        placeholder = "Visa, Amex…",
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    CwField(
+                        value = card.phone,
+                        onValueChange = { value ->
+                            card = card.copy(phone = value.filter { c -> c.isDigit() || c in "+-() " }.take(20))
+                            errors = errors - "phone"
+                        },
+                        label = "Support phone (optional)",
+                        placeholder = "+1 800 555 0100",
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                        isError = errors.containsKey("phone"),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    FieldError(errors["phone"])
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            CwField(
+                value = card.address,
+                onValueChange = { card = card.copy(address = it) },
+                label = "Billing address (optional)",
+                placeholder = "Street, city",
+                modifier = Modifier.fillMaxWidth()
             )
-            CwButton(
-                "+ Secret",
-                { draft = draft.copy(fields = draft.fields + DraftField("", "", "SECRET")) },
-                modifier = Modifier.weight(1f),
-                style = CwButtonStyle.Secondary,
-                height = 36.dp,
-                fontSize = 8.sp
+            Spacer(Modifier.height(8.dp))
+            CwField(
+                value = card.notes,
+                onValueChange = { card = card.copy(notes = it) },
+                label = "Notes (optional)",
+                placeholder = "Additional info",
+                modifier = Modifier.fillMaxWidth()
             )
-            CwButton(
-                "+ Note",
-                { draft = draft.copy(fields = draft.fields + DraftField("", "", "MULTILINE")) },
-                modifier = Modifier.weight(1f),
-                style = CwButtonStyle.Secondary,
-                height = 36.dp,
-                fontSize = 8.sp
-            )
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                MicroText("Data fields", color = Cw.Muted, fontSize = 8.sp)
+                MicroText("${pad2(fields.size)} fields")
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                fields.forEachIndexed { index, field ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Cw.Panel, RectangleShape)
+                            .border(1.dp, Cw.Line, RectangleShape)
+                            .padding(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CwTag(
+                                when (field.type) {
+                                    "MULTILINE" -> "Note"
+                                    "SECRET" -> "Secret"
+                                    else -> "Text"
+                                },
+                                style = CwTagStyle.Sand
+                            )
+                            CwIconButton(
+                                icon = Icons.Outlined.Close,
+                                contentDescription = "Remove field",
+                                onClick = {
+                                    fields = fields.filterIndexed { i, _ -> i != index }
+                                },
+                                size = 24.dp,
+                                tint = Cw.Muted
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        CwField(
+                            value = field.label,
+                            onValueChange = { value ->
+                                fields = fields.mapIndexed { i, f -> if (i == index) f.copy(label = value) else f }
+                            },
+                            label = "Label",
+                            placeholder = "e.g. Document number",
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        CwField(
+                            value = field.value,
+                            onValueChange = { value ->
+                                fields = fields.mapIndexed { i, f -> if (i == index) f.copy(value = value) else f }
+                            },
+                            label = "Value",
+                            placeholder = if (field.type == "SECRET") "••••••••" else "Type a value",
+                            visualTransformation = if (field.type == "SECRET") PasswordVisualTransformation() else VisualTransformation.None,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                CwButton(
+                    "+ Text",
+                    { fields = fields + DraftField("", "", "TEXT") },
+                    modifier = Modifier.weight(1f),
+                    style = CwButtonStyle.Secondary,
+                    height = 36.dp,
+                    fontSize = 8.sp
+                )
+                CwButton(
+                    "+ Secret",
+                    { fields = fields + DraftField("", "", "SECRET") },
+                    modifier = Modifier.weight(1f),
+                    style = CwButtonStyle.Secondary,
+                    height = 36.dp,
+                    fontSize = 8.sp
+                )
+                CwButton(
+                    "+ Note",
+                    { fields = fields + DraftField("", "", "MULTILINE") },
+                    modifier = Modifier.weight(1f),
+                    style = CwButtonStyle.Secondary,
+                    height = 36.dp,
+                    fontSize = 8.sp
+                )
+            }
         }
         Spacer(Modifier.height(14.dp))
         CwButton(
-            text = "Save to vault",
+            text = if (isEditing) "Save changes" else "Save to vault",
             onClick = {
-                val title = draft.title.trim()
-                if (title.isEmpty()) {
-                    titleError = true
-                    viewModel.showMessage("Title is required")
-                } else {
-                    val fields = draft.fields
-                        .map { VaultField(it.label.trim(), it.value.trim(), it.type) }
-                        .filter { it.label.isNotEmpty() || it.value.isNotEmpty() }
-                        .map { if (it.label.isEmpty()) it.copy(label = "Field") else it }
-                    val now = System.currentTimeMillis()
-                    val id = "item-$now"
-                    val item: VaultItem = if (draft.category == "CARD") {
-                        var raw = fieldValue(fields, Regex("number|card", RegexOption.IGNORE_CASE)).filter { it.isDigit() }
-                        if (raw.isEmpty()) raw = "4111111111110000"
-                        if (raw.length < 4) raw = raw.padEnd(4, '0')
-                        val network = fieldValue(fields, Regex("network|type", RegexOption.IGNORE_CASE)).ifBlank {
-                            when (raw.firstOrNull()) {
-                                '3' -> "AMEX"
-                                '5' -> "MASTERCARD"
-                                else -> "VISA"
-                            }
-                        }.uppercase()
-                        val holder = fieldValue(fields, Regex("holder|name", RegexOption.IGNORE_CASE))
-                            .ifBlank { "Card Holder" }.uppercase()
-                        val expiry = fieldValue(fields, Regex("expir|valid", RegexOption.IGNORE_CASE)).ifBlank { "12/29" }
-                        val cvv = fieldValue(fields, Regex("cvv|cvc", RegexOption.IGNORE_CASE)).ifBlank { "123" }
-                        val pin = fieldValue(fields, Regex("\\bpin\\b", RegexOption.IGNORE_CASE)).ifBlank { "••••" }
-                        val bank = fieldValue(fields, Regex("bank|issuer", RegexOption.IGNORE_CASE)).ifBlank { "Personal Bank" }
-                        val dueRaw = draft.dueDay.trim()
-                        val billRaw = draft.billDay.trim()
-                        val hasDue = draft.billing && Regex("^\\d{1,2}$").matches(dueRaw)
-                        val dueDay = if (hasDue) pad2((dueRaw.toIntOrNull() ?: 1).coerceIn(1, 31)) else ""
-                        val billDay = if (draft.billing && Regex("^\\d{1,2}$").matches(billRaw)) {
-                            pad2((billRaw.toIntOrNull() ?: 1).coerceIn(1, 31))
-                        } else ""
-                        val themes = listOf("platinum", "matte", "deep")
-                        VaultItem(
-                            id = id,
-                            type = "card",
-                            category = "CARD",
-                            title = title,
-                            network = network,
-                            number = raw,
-                            holder = holder,
-                            expiry = expiry,
-                            cvv = cvv,
-                            pin = pin,
-                            bank = bank,
-                            phone = "+1 800 555 0199",
-                            theme = themes[viewModel.items.size % themes.size],
-                            billDay = billDay,
-                            dueDay = dueDay,
-                            amount = 0.0,
-                            urgency = "UPCOMING",
-                            progress = 35,
-                            windowLabel = if (dueDay.isNotEmpty()) "Due day $dueDay" else "",
-                            notes = fieldValue(fields, Regex("note", RegexOption.IGNORE_CASE)).ifBlank { "No additional notes." },
-                            address = fieldValue(fields, Regex("address", RegexOption.IGNORE_CASE)).ifBlank { "—" },
-                            createdAt = now
-                        )
+                val now = System.currentTimeMillis()
+                if (category == "CARD") {
+                    val problems = CardItemFactory.validate(title, card)
+                    if (problems.isNotEmpty()) {
+                        errors = problems
+                        viewModel.showMessage(problems.values.first())
                     } else {
-                        VaultItem(
-                            id = id,
-                            type = "record",
-                            category = draft.category,
+                        val built = CardItemFactory.build(
                             title = title,
-                            fields = fields,
-                            notes = fields.firstOrNull { it.type == "MULTILINE" }?.value?.ifBlank { "No additional notes." }
-                                ?: "No additional notes.",
-                            createdAt = now
+                            input = card,
+                            id = editing?.id ?: "item-$now",
+                            createdAt = editing?.createdAt ?: now,
+                            themeIndex = viewModel.items.size
                         )
+                        val existing = editing
+                        val item = if (existing != null) {
+                            built.copy(
+                                theme = existing.theme,
+                                paid = existing.paid,
+                                lost = existing.lost,
+                                primary = existing.primary
+                            )
+                        } else {
+                            built
+                        }
+                        errors = emptyMap()
+                        viewModel.saveItem(item, editing = isEditing)
                     }
-                    viewModel.addItem(item)
+                } else {
+                    if (title.isBlank()) {
+                        errors = mapOf("title" to "Title is required")
+                        viewModel.showMessage("Title is required")
+                    } else {
+                        val cleaned = fields
+                            .map { VaultField(it.label.trim(), it.value.trim(), it.type) }
+                            .filter { it.label.isNotEmpty() || it.value.isNotEmpty() }
+                            .map { if (it.label.isEmpty()) it.copy(label = "Field") else it }
+                        val notes = cleaned.firstOrNull { it.type == "MULTILINE" }?.value.orEmpty()
+                        val item = VaultItem(
+                            id = editing?.id ?: "item-$now",
+                            type = "record",
+                            category = category,
+                            title = title.trim(),
+                            fields = cleaned,
+                            notes = notes,
+                            createdAt = editing?.createdAt ?: now
+                        )
+                        errors = emptyMap()
+                        viewModel.saveItem(item, editing = isEditing)
+                    }
                 }
             },
             modifier = Modifier.fillMaxWidth(),

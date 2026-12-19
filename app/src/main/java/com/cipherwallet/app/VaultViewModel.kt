@@ -15,7 +15,7 @@ sealed class Screen {
     data object Unlock : Screen()
     data object Vault : Screen()
     data class Detail(val id: String) : Screen()
-    data object Add : Screen()
+    data class Add(val editId: String? = null) : Screen()
     data object Backup : Screen()
     data object Emergency : Screen()
     data object Settings : Screen()
@@ -25,19 +25,21 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     private val store = SecureStore(app)
     private val database = VaultDatabase(app)
 
-    var screen by mutableStateOf(if (store.hasVault()) Screen.Unlock else Screen.Setup)
+    var screen by mutableStateOf(if (store.hasVault(VaultSlot.REAL)) Screen.Unlock else Screen.Setup)
         private set
     var items by mutableStateOf<List<VaultItem>>(emptyList())
         private set
     var selectedId by mutableStateOf<String?>(null)
         private set
-    var biometricEnabled by mutableStateOf(store.biometricEnrolled())
+    var activeSlot by mutableStateOf(VaultSlot.REAL)
+        private set
+    var hasDecoy by mutableStateOf(store.hasDecoy())
+        private set
+    var biometricEnabled by mutableStateOf(false)
         private set
     var autoLock by mutableStateOf(store.autoLock)
         private set
     var lastBackup by mutableStateOf(store.lastBackup)
-        private set
-    var compromised by mutableStateOf(store.compromised)
         private set
     var toastMessage by mutableStateOf<String?>(null)
         private set
@@ -48,19 +50,47 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     var dbOpen by mutableStateOf(false)
         private set
 
+    /** Lost-card IDs are stored per item (encrypted) rather than in plain preferences. */
+    val compromised: Set<String>
+        get() = items.filter { it.lost }.map { it.id }.toSet()
+
     private var backupReturn: Screen = Screen.Vault
     private var dbKey: ByteArray? = null
+    private var pendingBiometricSlot: VaultSlot? = null
     var pickerOpen: Boolean = false
 
     init {
         // If a vault from the earlier prototype exists, discard its weaker credential format on upgrade.
         val migrated = store.migrateLegacyIfNeeded()
         if (migrated) {
-            database.deleteDatabaseFiles(app)
+            VaultDatabase.deleteFiles(app, VaultSlot.REAL.dbName)
+            VaultDatabase.deleteFiles(app, VaultSlot.DECOY.dbName)
         }
-        screen = if (store.hasVault()) Screen.Unlock else Screen.Setup
-        biometricEnabled = store.biometricEnrolled()
+        screen = if (store.hasVault(VaultSlot.REAL)) Screen.Unlock else Screen.Setup
+        hasDecoy = store.hasDecoy()
         lockoutUntil = store.lockoutUntil()
+        syncBiometricFlag()
+    }
+
+    private fun syncBiometricFlag() {
+        biometricEnabled = biometricSlot()?.let { store.biometricEnrolled(it) } ?: false
+    }
+
+    /**
+     * Which slot fingerprint unlock refers to. Once a decoy exists, the real vault cannot use
+     * biometrics (a forced fingerprint would otherwise open the real vault); the decoy may.
+     */
+    private fun biometricSlot(): VaultSlot? {
+        val unlocked = dbOpen && screen != Screen.Unlock && screen != Screen.Setup
+        return if (unlocked) {
+            if (activeSlot == VaultSlot.REAL && store.hasDecoy()) null else activeSlot
+        } else {
+            when {
+                store.hasDecoy() && store.biometricEnrolled(VaultSlot.DECOY) -> VaultSlot.DECOY
+                !store.hasDecoy() && store.biometricEnrolled(VaultSlot.REAL) -> VaultSlot.REAL
+                else -> null
+            }
+        }
     }
 
     fun showMessage(message: String) {
@@ -87,25 +117,35 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
             return false
         }
         return try {
-            val (key, list) = withContext(Dispatchers.IO) {
-                val newKey = store.createVault(pin)
-                database.open(newKey)
-                if (!store.demoSeeded) {
-                    database.replaceAll(demoItems())
-                    store.demoSeeded = true
+            val key = withContext(Dispatchers.IO) {
+                val newKey = store.createVault(pin, VaultSlot.REAL)
+                try {
+                    database.open(newKey, VaultSlot.REAL.dbName)
+                } catch (e: Exception) {
+                    newKey.fill(0)
+                    store.wipeCredentials(VaultSlot.REAL)
+                    VaultDatabase.deleteFiles(getApplication(), VaultSlot.REAL.dbName)
+                    throw e
                 }
-                newKey to database.listItems()
+                database.listItems()
+                newKey
             }
             dbKey?.fill(0)
             dbKey = key
             dbOpen = true
+            activeSlot = VaultSlot.REAL
+            hasDecoy = store.hasDecoy()
             lockoutUntil = 0L
             authError = null
-            items = list
+            items = emptyList()
             screen = Screen.Vault
+            syncBiometricFlag()
             showMessage("Your vault is ready")
             true
-        } catch (e: Exception) {
+        } catch (_: DatabaseSecurityException) {
+            showMessage("Couldn't create the vault: encryption check failed")
+            false
+        } catch (_: Exception) {
             showMessage("Couldn't create the vault. Please try again.")
             false
         }
@@ -121,8 +161,8 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
             authError = "Enter your 6-digit PIN."
             return false
         }
-        val key = withContext(Dispatchers.IO) { store.unlockWithPin(pin) }
-        if (key == null) {
+        val result = withContext(Dispatchers.IO) { store.unlockAnySlot(pin) }
+        if (result == null) {
             val (failed, lockoutSeconds) = withContext(Dispatchers.IO) { store.recordFailedAttempt() }
             lockoutUntil = store.lockoutUntil()
             authError = if (lockoutSeconds > 0L) {
@@ -135,27 +175,47 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         withContext(Dispatchers.IO) { store.resetAttempts() }
         lockoutUntil = 0L
         authError = null
-        return openVault(key)
+        return openVault(result.slot, result.key)
     }
 
-    private suspend fun openVault(key: ByteArray): Boolean {
+    private suspend fun openVault(slot: VaultSlot, key: ByteArray): Boolean {
         return try {
             val list = withContext(Dispatchers.IO) {
-                database.open(key)
-                database.listItems()
+                database.open(key, slot.dbName)
+                applyLegacyLost(slot, database.listItems())
             }
             dbKey?.fill(0)
             dbKey = key
             dbOpen = true
+            activeSlot = slot
+            hasDecoy = store.hasDecoy()
             items = list
             screen = Screen.Vault
+            syncBiometricFlag()
             showMessage("Vault unlocked")
             true
-        } catch (e: Exception) {
+        } catch (_: DatabaseSecurityException) {
             key.fill(0)
+            database.close()
+            showMessage("Vault refused to open: encryption check failed")
+            false
+        } catch (_: Exception) {
+            key.fill(0)
+            database.close()
             showMessage("Couldn't unlock the vault. Please try again.")
             false
         }
+    }
+
+    private fun applyLegacyLost(slot: VaultSlot, list: List<VaultItem>): List<VaultItem> {
+        if (slot != VaultSlot.REAL) return list
+        val legacy = store.takeLegacyCompromised()
+        if (legacy.isEmpty()) return list
+        val updated = list.map { item ->
+            if (item.id in legacy && !item.lost) item.copy(lost = true) else item
+        }
+        updated.filter { it.id in legacy && it.lost }.forEach { database.upsert(it) }
+        return updated
     }
 
     fun lock() {
@@ -166,7 +226,11 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         dbOpen = false
         items = emptyList()
         selectedId = null
+        activeSlot = VaultSlot.REAL
+        pendingBiometricSlot = null
+        SensitiveClipboard.clearNow(getApplication())
         screen = Screen.Unlock
+        syncBiometricFlag()
         showMessage("Vault locked")
     }
 
@@ -183,54 +247,103 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- Biometric (biometric-bound Keystore key) ----------
 
     fun prepareBiometricEnrollmentCipher(): Cipher? {
+        val slot = biometricSlot() ?: return null
         return try {
-            store.prepareBiometricEnrollCipher()
+            store.prepareBiometricEnrollCipher(slot)
         } catch (_: Exception) {
             null
         }
     }
 
     fun completeBiometricEnrollment(cipher: Cipher): Boolean {
+        val slot = biometricSlot() ?: return false
         val key = dbKey ?: return false
-        val ok = store.finishBiometricEnroll(cipher, key)
-        if (ok) {
-            biometricEnabled = true
-            showMessage("Biometric unlock is on")
-        } else {
-            showMessage("Couldn't set up biometric unlock")
-        }
+        val ok = store.finishBiometricEnroll(cipher, key, slot)
+        syncBiometricFlag()
+        showMessage(if (ok) "Biometric unlock is on" else "Couldn't set up biometric unlock")
         return ok
     }
 
     fun disableBiometric() {
-        store.disableBiometric()
-        biometricEnabled = false
+        val slot = biometricSlot() ?: activeSlot
+        store.disableBiometric(slot)
+        syncBiometricFlag()
         showMessage("Biometric unlock is off")
     }
 
     fun prepareBiometricUnlockCipher(): Cipher? {
+        val slot = biometricSlot()
+        if (slot == null) {
+            pendingBiometricSlot = null
+            syncBiometricFlag()
+            return null
+        }
+        pendingBiometricSlot = slot
         val cipher = try {
-            store.prepareBiometricUnlockCipher()
+            store.prepareBiometricUnlockCipher(slot)
         } catch (_: Exception) {
             null
         }
         if (cipher == null) {
-            biometricEnabled = store.biometricEnrolled()
+            pendingBiometricSlot = null
+            syncBiometricFlag()
         }
         return cipher
     }
 
     suspend fun unlockWithBiometric(cipher: Cipher): Boolean {
-        val key = withContext(Dispatchers.IO) { store.finishBiometricUnlock(cipher) }
+        val slot = pendingBiometricSlot
+        pendingBiometricSlot = null
+        if (slot == null) {
+            syncBiometricFlag()
+            return false
+        }
+        val key = withContext(Dispatchers.IO) { store.finishBiometricUnlock(cipher, slot) }
         if (key == null) {
-            biometricEnabled = store.biometricEnrolled()
+            syncBiometricFlag()
             showMessage("Biometric unlock needs to be set up again. Use your PIN.")
             return false
         }
         withContext(Dispatchers.IO) { store.resetAttempts() }
         lockoutUntil = 0L
         authError = null
-        return openVault(key)
+        return openVault(slot, key)
+    }
+
+    // ---------- Decoy vault ----------
+
+    suspend fun setupDecoyVault(pin: String): String? {
+        if (activeSlot != VaultSlot.REAL) return "Unavailable"
+        if (!Regex("^\\d{6}$").matches(pin)) return "Use a 6-digit PIN"
+        val error = withContext(Dispatchers.IO) {
+            val result = store.setupDecoy(pin)
+            if (result == null) {
+                VaultDatabase.deleteFiles(getApplication(), VaultSlot.DECOY.dbName)
+            }
+            result
+        }
+        if (error == null) {
+            hasDecoy = true
+            syncBiometricFlag()
+            showMessage("Decoy vault ready")
+        }
+        return error
+    }
+
+    suspend fun changeDecoyPin(currentPin: String, newPin: String): String? {
+        if (activeSlot != VaultSlot.REAL || !hasDecoy) return "Decoy vault is not set up"
+        if (!Regex("^\\d{6}$").matches(newPin)) return "Use a 6-digit PIN"
+        return withContext(Dispatchers.IO) { store.changeDecoyPin(currentPin, newPin) }
+    }
+
+    suspend fun removeDecoyVault() {
+        withContext(Dispatchers.IO) {
+            VaultDatabase.deleteFiles(getApplication(), VaultSlot.DECOY.dbName)
+            store.removeDecoy()
+        }
+        hasDecoy = false
+        syncBiometricFlag()
+        showMessage("Decoy vault removed")
     }
 
     // ---------- Settings ----------
@@ -243,7 +356,14 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     suspend fun changePin(currentPin: String, newPin: String): String? {
         if (!Regex("^\\d{6}$").matches(newPin)) return "Use a 6-digit PIN"
-        val error = withContext(Dispatchers.IO) { store.changePin(currentPin, newPin) }
+        val other = if (activeSlot == VaultSlot.REAL) VaultSlot.DECOY else VaultSlot.REAL
+        val error = withContext(Dispatchers.IO) {
+            if (store.hasVault(other) && store.matchesPin(newPin, other)) {
+                "Choose a different PIN"
+            } else {
+                store.changePin(currentPin, newPin, activeSlot)
+            }
+        }
         if (error == null) {
             lockoutUntil = 0L
             authError = null
@@ -271,7 +391,11 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openAdd() {
-        screen = Screen.Add
+        screen = Screen.Add(null)
+    }
+
+    fun openEdit(id: String) {
+        screen = Screen.Add(id)
     }
 
     fun backToVault() {
@@ -291,12 +415,12 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- Vault CRUD ----------
 
-    fun addItem(item: VaultItem) {
+    fun saveItem(item: VaultItem, editing: Boolean) {
         val withId = if (item.id.isBlank()) item.copy(id = UUID.randomUUID().toString()) else item
         database.upsert(withId)
         items = database.listItems()
         screen = Screen.Vault
-        showMessage("Saved to vault")
+        showMessage(if (editing) "Item updated" else "Saved to vault")
     }
 
     fun markPaid(id: String) {
@@ -316,15 +440,17 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun toggleCompromised(id: String) {
-        val next = if (compromised.contains(id)) compromised - id else compromised + id
-        compromised = next
-        store.compromised = next
-        showMessage(if (next.contains(id)) "Marked as lost" else "Card restored")
+        val item = items.find { it.id == id } ?: return
+        val updated = item.copy(lost = !item.lost)
+        database.upsert(updated)
+        items = items.map { if (it.id == id) updated else it }
+        showMessage(if (updated.lost) "Marked as lost" else "Card restored")
     }
 
     // ---------- Backup ----------
 
     suspend fun createBackupBytes(password: String): ByteArray? {
+        if (BackupCrypto.passwordProblem(password) != null) return null
         return withContext(Dispatchers.IO) {
             try {
                 BackupCrypto.encrypt(password, items)
@@ -362,19 +488,38 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- Wipe ----------
 
     fun wipeVault() {
-        database.deleteDatabaseFiles(getApplication())
+        val app = getApplication<Application>()
+        val wipingDecoy = activeSlot == VaultSlot.DECOY && store.hasVault(VaultSlot.DECOY)
+        database.close()
         dbKey?.fill(0)
         dbKey = null
         dbOpen = false
-        store.wipeCredentials()
+        pendingBiometricSlot = null
+        SensitiveClipboard.clearNow(app)
         items = emptyList()
         selectedId = null
-        compromised = emptySet()
-        lastBackup = null
-        biometricEnabled = false
-        lockoutUntil = 0L
         authError = null
-        screen = Screen.Setup
-        showMessage("Vault wiped. Set up a new PIN.")
+        if (wipingDecoy) {
+            // From inside the decoy, wiping only destroys the decoy.
+            VaultDatabase.deleteFiles(app, VaultSlot.DECOY.dbName)
+            store.wipeCredentials(VaultSlot.DECOY)
+            hasDecoy = false
+            activeSlot = VaultSlot.REAL
+            lockoutUntil = store.lockoutUntil()
+            screen = if (store.hasVault(VaultSlot.REAL)) Screen.Unlock else Screen.Setup
+            syncBiometricFlag()
+            showMessage("Vault wiped")
+        } else {
+            VaultDatabase.deleteFiles(app, VaultSlot.REAL.dbName)
+            VaultDatabase.deleteFiles(app, VaultSlot.DECOY.dbName)
+            store.wipeAllCredentials()
+            hasDecoy = false
+            lastBackup = null
+            activeSlot = VaultSlot.REAL
+            lockoutUntil = 0L
+            screen = Screen.Setup
+            syncBiometricFlag()
+            showMessage("Vault wiped. Set up a new PIN.")
+        }
     }
 }

@@ -32,6 +32,7 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -60,6 +61,11 @@ class MainActivity : FragmentActivity() {
         return super.dispatchTouchEvent(ev)
     }
 
+    override fun onUserInteraction() {
+        lastTouchRealtime = SystemClock.elapsedRealtime()
+        super.onUserInteraction()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.setFlags(
@@ -72,7 +78,11 @@ class MainActivity : FragmentActivity() {
         )
         setContent {
             CipherTheme {
-                WalletApp(viewModel, lastTouchAt = { lastTouchRealtime })
+                CompositionLocalProvider(
+                    LocalUserActivity provides { lastTouchRealtime = SystemClock.elapsedRealtime() }
+                ) {
+                    WalletApp(viewModel, lastTouchAt = { lastTouchRealtime })
+                }
             }
         }
     }
@@ -169,7 +179,7 @@ fun WalletApp(viewModel: VaultViewModel, lastTouchAt: () -> Long) {
                                 LaunchedEffect(Unit) { viewModel.backToVault() }
                             }
                         }
-                        Screen.Add -> AddScreen(viewModel) { viewModel.backToVault() }
+                        is Screen.Add -> AddScreen(viewModel, screen.editId) { viewModel.backToVault() }
                         Screen.Backup -> BackupScreen(viewModel) { viewModel.leaveBackup() }
                         Screen.Emergency -> EmergencyScreen(
                             items = viewModel.items,
